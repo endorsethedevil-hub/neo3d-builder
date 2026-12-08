@@ -1,0 +1,20 @@
+# Neo3D Builder desktop
+
+The Windows application wraps the original charpipe pipeline. It opens a workspace with a central 3D viewport, a right-hand command panel, a timeline, and a dock for Codex and job output.
+
+## Install on Windows
+
+Install Git, Node.js 24 with npm, Python, Blender and Codex CLI. Clone this fork into a dedicated installation directory with a checkout named `pipeline`, then run the installer once.
+
+```powershell
+New-Item -ItemType Directory "$env:LOCALAPPDATA/Neo3D Builder"
+Set-Location "$env:LOCALAPPDATA/Neo3D Builder"
+git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
+& .\pipeline\neo-desktop\install.ps1
+```
+
+Open **Neo3D Builder** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
+
+Keep project files in `pipeline/workspace` and pipeline overrides in `pipeline/pipeline.config.json`. Desktop state is stored in `data`. You can set a startup GLB by writing `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. The app uses your existing ChatGPT sign-in for the read-only Codex chat. Tripo generation stays in the pipeline panel and requires deliberate execution there.
+
+Studio binds to localhost and protects its routes with a per-session token. The desktop launcher includes the upstream MIT license by inheritance. The upstream sample character retains its separate terms under `examples/sample-character/LICENSE.md`.
