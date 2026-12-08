@@ -1,3 +1,7 @@
+## Neo3D Builder for Windows
+
+[Open the desktop installation guide](neo-desktop/README.md).
+
 <div align="center">
 
 # AI 3D Character & Animation Pipeline (`charpipe`)
