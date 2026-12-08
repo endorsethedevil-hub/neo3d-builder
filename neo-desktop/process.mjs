@@ -29,7 +29,7 @@ function run(binary,args,env) {
 
 function environment() {
   const blender = resolveBlender(loadConfig().config);
-  if (!blender) throw new Error('Blender fehlt. Prüfe die Umgebung im Doctor-Tab.');
+  if (!blender) throw new Error('Blender fehlt. Prüfe die Umgebung unter Settings.');
   execFileSync('python3',['--version'],{windowsHide:true,stdio:'ignore'});
   const login = spawnSync('codex',['login','status'],{windowsHide:true,encoding:'utf8',timeout:5000});
   if (login.status !== 0 || !`${login.stdout}\n${login.stderr}`.includes('Logged in using ChatGPT')) {

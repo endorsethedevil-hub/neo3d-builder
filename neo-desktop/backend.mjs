@@ -21,6 +21,8 @@ const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
+const originalDoctorTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>`;
+const settingsTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')">Settings</button>`;
 const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Referenz laden</button>`;
 const referenceDock = `<section class="pane" id="pane-s0">
   <div class="card">
@@ -110,7 +112,8 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
       .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>Neo3D Builder</title>')
       .replace('</head>', '<style>' + ${JSON.stringify(theme)} + '</style></head>')
       .replace('<aside class="sidebar">', '<aside class="sidebar"><div class="command-title">Arbeitswerkzeuge</div>')
-      .replace('<nav class="tabs">', '<nav class="tabs">' + ${JSON.stringify(referenceTab)})
+      .replace(${JSON.stringify(originalDoctorTab)}, ${JSON.stringify(settingsTab+referenceTab)})
+      .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Umgebung und Verbindungen</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})

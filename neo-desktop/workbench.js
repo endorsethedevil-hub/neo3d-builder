@@ -83,7 +83,7 @@ let processing = false;
 let processStage = 0;
 let processLog = '';
 const processTabs = ['s0','s1','s2','s3'].map(id => document.querySelector('.tab[data-tab="'+id+'"]'));
-window.switchTab('s0');
+window.switchTab('doctor');
 
 function markProcessStage(index,state) {
   const tab = processTabs[index];
