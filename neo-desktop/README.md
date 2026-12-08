@@ -1,6 +1,8 @@
-# N30BUILD3R V1 (NeoBuilder)
+# N30BUILD3R 1.1 Beta (NeoBuilder)
 
 The Windows application wraps the original charpipe pipeline. It opens a workspace with a central 3D viewport, a right-hand command panel, a timeline, and a dock for Codex and job output.
+
+The [1.1 Beta plan](BETA.md) describes the SkinTokens and face-rigging work. The stable Windows installation tracks `main`.
 
 ## Install on Windows
 
