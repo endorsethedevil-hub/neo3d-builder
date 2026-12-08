@@ -60,12 +60,12 @@ async function command(binary, args, options) {
   }
 }
 
-async function findUv() {
+export async function findUv(binRoot = root) {
   try {
     await run('uv.exe',['--version'],{windowsHide:true,timeout:5000});
     return 'uv.exe';
   } catch { }
-  const local = join(root,'uv.exe');
+  const local = join(binRoot,'uv.exe');
   if (await sizeOf(local)) return local;
   const archive = 'uv-x86_64-pc-windows-msvc.zip';
   const url = 'https://github.com/astral-sh/uv/releases/download/'+uvVersion+'/'+archive;
@@ -107,8 +107,7 @@ async function fetchPart(spec, part, start, end) {
   }
 }
 
-async function download(spec, notify) {
-  const target = join(skinSetupHome,spec.path);
+export async function downloadPinnedFile(spec, target, notify = () => {}) {
   if (await sizeOf(target) === spec.size && await checksum(target) === spec.hash) {
     notify(spec.size);
     return;
@@ -177,7 +176,7 @@ async function setup() {
   let received = 0;
   const total = files.reduce((sum,file)=>sum+file.size,0);
   report('Downloading model weights',0);
-  for (const spec of files) await download(spec,bytes => {
+  for (const spec of files) await downloadPinnedFile(spec,join(skinSetupHome,spec.path),bytes => {
     received += bytes;
     report('Downloading model weights',Math.floor(100*received/total));
   });

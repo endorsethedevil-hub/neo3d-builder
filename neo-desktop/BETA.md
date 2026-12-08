@@ -4,7 +4,7 @@
 |---|---|---|---|
 | S3 Refine, after mesh changes | Recalculate with SkinTokens | Displayed project GLB with the existing Mixamo armature | Project-local GLB candidate with revised per-vertex weights |
 | S3 Refine, after face geometry is finalized | Face Shapes | GLB with authored morph targets, including OmniFaceRig results | Viewport preview of individual expressions |
-| S4 Mixamo | Load body animation | The selected S3 result and an animation clip | A preview on the existing Mixamo rig |
+| S4 Animation | Load body animation or capture an AnyMove clip | A Mixamo FBX and the selected S3 model, or a two-view Dragon video | A viewport animation and project-local GLB |
 
 Use the final mesh topology for skinning and facial morph targets. Keep the current S0 through S5 sequence and stable project locations. Both S3 operations are optional. A character can continue to S4 with its original weights.
 
@@ -17,6 +17,14 @@ Select the refined rigged character from the active S0 project and use **Recalcu
 In **Settings → SkinTokens**, select **Install SkinTokens** once. NeoBuilder downloads the pinned source, creates a Python 3.11 environment with CUDA-enabled PyTorch, verifies the model checkpoints, and enables **Recalculate with SkinTokens** in S3. The first setup needs an NVIDIA GPU and several GB of downloads. Interrupted model downloads resume from the completed parts. The installation log is `data/skintokens/install.log` under the beta installation.
 
 The managed environment lives under `data/skintokens/managed`. An existing compatible environment at `data/skintokens/SkinTokens` or `N30_SKINTOKENS_HOME` can also be used. The app uses PyTorch SDPA on Windows and runs SkinTokens locally without an additional server.
+
+## AnyMove
+
+**S4 Animation → Install AnyMove Demo** sets up the local CUDA environment and verifies the released Dragon assets. **Run Dragon Demo** processes the bundled two-view roar video. **Load Dragon MP4** accepts a compatible front-and-side Dragon video of at most 15 seconds and 450 frames. The source rig and reader are specific to the Dragon. The output folder contains the detected joints, motion data, and animated GLB. The viewport opens the GLB and uses its embedded animation. The workflow never calls a video generation service.
+
+[AnyMove](https://github.com/bakboem/anymove) supplies the capture pipeline and demo assets. The demo remains in local app data and is fetched from the official release.
+
+The Dragon reference video was captured locally at 24 fps and exported with its original 42-bone rig. The AnyMove solver also accepted a read-only rig description from all 65 Mixamo joints in the Carnage SkinTokens export. Carnage needs its own camera framing, tracked joints, and trained reader before video capture can use that rig. The Dragon reader is specific to the Dragon keypoints.
 
 ## Facial morph targets
 

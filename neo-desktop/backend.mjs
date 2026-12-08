@@ -52,6 +52,20 @@ const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const animationModule = new URL('./animation.mjs', import.meta.url).href;
 const skinModule = new URL('./skintokens.mjs', import.meta.url).href;
 const skinSetupModule = new URL('./skintokens-setup.mjs', import.meta.url).href;
+const anyMoveModule = new URL('./anymove.mjs', import.meta.url).href;
+const anyMovePanel = `
+      <div class="card">
+        <div class="card-title">AnyMove · Video Motion Capture</div>
+        <p class="muted">Uses the bundled Dragon rig and reader. Import a compatible front-and-side Dragon MP4 or run the supplied example.</p>
+        <div class="row">
+          <button id="neo-anymove-setup" class="btn" disabled>Install AnyMove Demo</button>
+          <button id="neo-anymove-demo" class="btn" disabled>Run Dragon Demo</button>
+          <label class="btn" for="neo-anymove-video">Load Dragon MP4</label>
+          <input id="neo-anymove-video" type="file" accept=".mp4,video/mp4" hidden disabled>
+        </div>
+        <p id="neo-anymove-status" class="muted" role="status">Checking local AnyMove setup…</p>
+        <progress id="neo-anymove-progress" aria-label="AnyMove job progress" hidden></progress>
+      </div>`;
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
 const settingsBoundary = String.raw`</section>(\s*<!-- Tab 1: Stage 1 Concept \(Any Agent\) -->)`;
@@ -203,10 +217,11 @@ registerHooks({
     replace("const PORT = Number(opt.port) || 4173;", "const PORT = 0;");
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
-import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
+import { body, transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
 import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(animationModule)};
 import { skinStatus, installSkinTokens, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
 import { setupJobs } from ${JSON.stringify(skinSetupModule)};
+import { anyMoveJobs, anyMoveStatus, startAnyMove } from ${JSON.stringify(anyMoveModule)};
 import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
@@ -253,6 +268,8 @@ const server = createServer(async (req, res) => {`);
       .replace(${JSON.stringify(originalDoctorTab)}, ${JSON.stringify(settingsTab+referenceTab)})
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
+      .replace('>S4 Mixamo</button>', '>S4 Animation</button>')
+      .replace('<section id="pane-s4" class="pane">', '<section id="pane-s4" class="pane">' + ${JSON.stringify(anyMovePanel)})
       .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings)} + '</section>$1')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace(new RegExp(${JSON.stringify(refineBoundary)}), '$1' + ${JSON.stringify(refineTools)})
@@ -333,7 +350,7 @@ const server = createServer(async (req, res) => {`);
       try {
         let project;
         if (req.method === 'POST') {
-          if (closing || skinJobs.size || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
+          if (closing || skinJobs.size || anyMoveJobs.size || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
           const selection = JSON.parse(await readBody(req));
           if (selection.pick === true) {
             const current = await activeProject();
@@ -353,6 +370,22 @@ const server = createServer(async (req, res) => {`);
       } catch (error) {
         if (res.headersSent) return res.destroy();
         return sendJson(res, 400, { error: error.message });
+      }
+    }
+
+    if (pathname === '/api/neo-anymove') {
+      try {
+        if (req.method === 'GET') return sendJson(res,200,await anyMoveStatus());
+        if (req.method === 'POST') {
+          if (closing || skinJobs.size || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
+          const mode = url.searchParams.get('mode');
+          if (!['setup','demo','video'].includes(mode)) return sendJson(res,400,{error:'Choose an AnyMove action.'});
+          const video = mode === 'video' ? await body(req,64*1024**2) : undefined;
+          startAnyMove(mode,video);
+          return sendJson(res,202,await anyMoveStatus());
+        }
+      } catch(error) {
+        return sendJson(res,400,{error:error.message});
       }
     }
 
@@ -425,7 +458,7 @@ process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
   const active = [...jobs.values()].filter(job => job.status === 'running');
-  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...setupJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
+  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...setupJobs, ...anyMoveJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
     server.close(() => process.disconnect());
     server.closeAllConnections();
   });

@@ -264,6 +264,7 @@ function applyProjectFields(active) {
 async function updateProject(data,changed) {
   project = data.project;
   updateSkinControls();
+  updateAnyMoveControls();
   projectSelect.replaceChildren(new Option('Select a project',''),
     ...data.projects.map(({id,name,folder}) => {
       const duplicate = data.projects.some(item => item.id !== id && item.name === name);
@@ -577,6 +578,59 @@ window.addEventListener('neo-model-loaded', () => {
     faceTargets.append(label);
   }
 });
+
+const anyMoveSetup = document.getElementById('neo-anymove-setup');
+const anyMoveDemo = document.getElementById('neo-anymove-demo');
+const anyMoveVideo = document.getElementById('neo-anymove-video');
+const anyMoveStatus = document.getElementById('neo-anymove-status');
+const anyMoveProgress = document.getElementById('neo-anymove-progress');
+let anyMoveState = {};
+let anyMovePoll;
+let openAnyMoveResult = false;
+
+function updateAnyMoveControls() {
+  const {ready,running,message} = anyMoveState;
+  anyMoveSetup.disabled = ready || running;
+  anyMoveDemo.disabled = anyMoveVideo.disabled = !ready || running || !project;
+  anyMoveSetup.textContent = ready ? 'AnyMove Installed' : 'Install AnyMove Demo';
+  anyMoveProgress.hidden = !running;
+  anyMoveStatus.textContent = message || (ready
+    ? project ? 'Ready to capture the Dragon motion locally.' : 'Open an S0 project to save animations.'
+    : 'Install the demo files and local CUDA environment.');
+}
+
+async function updateAnyMove(mode, file) {
+  clearTimeout(anyMovePoll);
+  if (mode) {
+    openAnyMoveResult = mode !== 'setup';
+    anyMoveState = {...anyMoveState,running:true,message:'Starting AnyMove…'};
+    updateAnyMoveControls();
+  }
+  try {
+    const response = await fetch('/api/neo-anymove'+(mode ? '?mode='+mode : ''),
+      {method:mode ? 'POST' : 'GET',body:file});
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error);
+    anyMoveState = state;
+    if (state.result && openAnyMoveResult) {
+      openAnyMoveResult = false;
+      window.dispatchEvent(new CustomEvent('neo-glb-imported',{detail:{path:state.result.id}}));
+    }
+    if (state.running) anyMovePoll = setTimeout(updateAnyMove,1800);
+  } catch(error) {
+    anyMoveState = {...anyMoveState,running:false,message:error.message};
+  }
+  updateAnyMoveControls();
+}
+
+anyMoveSetup.addEventListener('click',()=>updateAnyMove('setup'));
+anyMoveDemo.addEventListener('click',()=>updateAnyMove('demo'));
+anyMoveVideo.addEventListener('change',()=>{
+  const file = anyMoveVideo.files?.[0];
+  if (file) void updateAnyMove('video',file);
+  anyMoveVideo.value = '';
+});
+void updateAnyMove();
 
 function renderConversation(conversation) {
   const log = document.getElementById('neo-chat-log');
