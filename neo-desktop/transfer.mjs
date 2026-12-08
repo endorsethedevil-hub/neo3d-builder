@@ -78,6 +78,61 @@ async function saveReference(req, url) {
   return {name,path,url:projectUrl(path),file};
 }
 
+async function importInfo(project,record) {
+  const {id,name,rigged} = record;
+  if (!/^[a-f0-9-]{36}$/.test(id ?? '') || !/^[a-z0-9][a-z0-9._-]*\.glb$/i.test(name ?? '')) return null;
+  const folder = join(project.folder,'imports',id);
+  const path = projectId(project,join(folder,'source',name));
+  const source = await projectFile(path);
+  if (!source) return null;
+  const output = join(folder,'output',name.replace(/\.glb$/i,'-game.glb'));
+  const outputPath = projectId(project,output);
+  const ready = await projectFile(outputPath);
+  return {name,path,url:projectUrl(path),file:source.file,rigged,
+    output,completed:ready ? outputPath : null};
+}
+
+export async function activeImport(project) {
+  const selected = project ?? await activeProject();
+  if (!selected) return null;
+  const marker = join(selected.folder,'.neo3d-import.json');
+  try {
+    const ref = await stat(join(selected.folder,'.neo3d-reference.json')).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (ref && ref.mtimeMs > (await stat(marker)).mtimeMs) return null;
+    return await importInfo(selected,JSON.parse(await readFile(marker,'utf8')));
+  } catch(error) {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+async function importGlb(req,url) {
+  const project = await activeProject();
+  if (!project || url.searchParams.get('project') !== project.name) fail('Create or open a project folder in S0 first.');
+  const bytes = await body(req,maxPackage);
+  if (bytes.length < 20 || bytes.toString('ascii',0,4) !== 'glTF' || bytes.readUInt32LE(4) !== 2 ||
+    bytes.readUInt32LE(8) !== bytes.length || bytes.readUInt32LE(16) !== 0x4e4f534a ||
+    20+bytes.readUInt32LE(12) > bytes.length) fail('Choose a valid glTF 2.0 binary (.glb).');
+  let document;
+  try { document = JSON.parse(bytes.toString('utf8',20,20+bytes.readUInt32LE(12))); }
+  catch { fail('The GLB contains invalid scene data.'); }
+  if (!document.meshes?.length) fail('The GLB does not contain a mesh.');
+  const label = basename(url.searchParams.get('name') ?? 'character.glb');
+  const stem = outputName(label.slice(0,-extname(label).length)).replace(/^[^a-z0-9]+/i,'') || 'character';
+  const record = {id:randomUUID(),name:stem+'.glb',rigged:Boolean(document.skins?.some(skin=>skin.joints?.length))};
+  const imports = join(project.folder,'imports');
+  await mkdir(imports,{recursive:true});
+  if (!contained(project.folder,await realpath(imports))) fail('The import folder is outside the project.');
+  const destination = join(imports,record.id,'source');
+  await mkdir(destination,{recursive:true});
+  await writeFile(join(destination,record.name),bytes,{flag:'wx'});
+  await saveJson(join(project.folder,'.neo3d-import.json'),record);
+  return importInfo(project,record);
+}
+
 async function packageModel(source, model, name, project) {
   const files = { ['Model/'+outputName(name)]: model };
   let total = model.length;
@@ -102,6 +157,12 @@ async function packageModel(source, model, name, project) {
       await addFrom(join(dirname(dir),'views'),'References',file => /^(front|back|left|right)\.(png|jpg|webp)$/i.test(file));
       const refName = basename(dirname(dir));
       await addFrom(join(project.folder,'reference'),'Original',file => basename(file,extname(file)) === refName);
+      if (basename(dirname(dirname(dir))) === 'imports') {
+        await addFrom(join(dirname(dir),'source'),'Original',file => /\.glb$/i.test(file));
+        if (basename(dir) === 'source') {
+          await addFrom(join(dirname(dir),'output'),'Project',file => /-game\.glb$/i.test(file));
+        }
+      }
     } else if (basename(dir) === 'output' && contained(workspace,dir)) {
       await addFrom(dir,'Project',file => /\.(glb|blend|png|jpe?g|webp)$/i.test(file));
       const project = basename(dirname(dir)).replace(/-multiview$/,'');
@@ -116,6 +177,9 @@ async function packageModel(source, model, name, project) {
 }
 
 export async function transfer(req,res,url,assets) {
+  if (url.pathname === '/api/neo-import-glb') {
+    return send(res,req.method === 'POST' ? await importGlb(req,url) : await activeImport());
+  }
   if (url.pathname === '/api/neo-reference') {
     if (req.method === 'POST') return send(res,await saveReference(req,url));
     const ref = await activeReference();

@@ -94,9 +94,17 @@ const projectViewer = `window.addEventListener('neo-project-selected', async eve
     for (const id of ['st-name','st-tris','st-bones','st-socks','st-height']) document.getElementById(id).textContent = '—';
   }
 });
+window.addEventListener('neo-glb-imported', async ({detail}) => {
+  await loadAssets();
+  const model = assetCache.glbs.find(item => item.name === detail.path);
+  if (model) {
+    document.getElementById('glb-select').value = model.url;
+    await loadGlbUrl(model.url,model.name);
+  }
+});
 loadAssets();`;
 const loadFinishedModel = `      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();
-      if (action === 'process') {
+      if (res.output) {
         const model = d.exitCode === 0 && assetCache.glbs.find(item => item.name === res.output);
         if (model) {
           document.getElementById('glb-select').value = model.url;
@@ -123,8 +131,8 @@ registerHooks({
     replace("const PORT = Number(opt.port) || 4173;", "const PORT = 0;");
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
-import { transfer, activeReference } from ${JSON.stringify(transferModule)};
-import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectList, selectProject } from ${JSON.stringify(projectsModule)};
+import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
+import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
   const base = scanAssets();
@@ -157,12 +165,18 @@ const server = createServer(async (req, res) => {`);
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
+      .replace('+ Open GLB', 'Import GLB')
+      .replace('<label>Input Rigged GLB (Stage 2 output)', '<div id="neo-import-status" class="muted" role="status"></div><label>Input GLB (Stage 2 Output)')
+      .replace('id="glb-file-input" type="file" accept=".glb,.gltf"', 'id="glb-file-input" type="file" accept=".glb"')
+      .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly) { window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
+      .replace('    loadGlbUrl(URL.createObjectURL(file), file.name, false);', "    window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file}));")
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})
       .replace('<pre id="console-body" class="console-body"></pre>', '<pre id="console-body" class="console-body" hidden></pre>' + ${JSON.stringify(dock)})
       .replace('<div id="anim-bar" class="vp-anim-bar">', '<div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation position">')
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
       .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
       .replace("  stopBtn.style.display = 'inline-flex';", "  stopBtn.style.display = action === 'process' ? 'none' : 'inline-flex';")
+      .replace('  currentJobId = res.id;', "  currentJobId = res.id; if (res.stage3) { stopBtn.style.display = 'none'; window.dispatchEvent(new Event('neo-import-refine-started')); }")
       .replace("    appendLog(d.text, d.stream);", "    if (action === 'process' && d.stream === 'stdout') window.dispatchEvent(new CustomEvent('neo-process-log',{detail:d.text})); appendLog(d.text, d.stream);")
       .replace("    loadAssets().then(() => {", "    loadAssets().finally(() => {")
       .replace("      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();", ${JSON.stringify(loadFinishedModel)})
@@ -195,6 +209,19 @@ const server = createServer(async (req, res) => {`);
       try { await assertProjectOutput(await activeProject(),body.params?.[outputFields[body.action]]); }
       catch(error) { return sendJson(res,400,{error:error.message}); }
     }
+    if (body.action === 'refine-all' && body.params?.input) {
+      const selected = await activeProject();
+      const imported = selected && await activeImport(selected);
+      if (imported && resolve(body.params.input) === imported.file) {
+        if (!imported.rigged) return sendJson(res,400,{error:'Stage 3 needs a Mixamo-rigged GLB.'});
+        if ([...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'A pipeline job is already running.'});
+        const output = resolve(body.params.output);
+        const info = startJob(['--refine-import',selected.name,imported.file,output,JSON.stringify(body.params)],
+          ${JSON.stringify(fileURLToPath(workflowModule))},'S3 · Refine imported GLB');
+        processJob = info.id;
+        return sendJson(res,200,{...info,stage3:true,output:projectId(selected,output)});
+      }
+    }
     const args = buildCharpipeArgs(body);`);
     replace("    const info = startJob(args);", `    if (jobs.get(processJob)?.status === 'running') {
       return sendJson(res,409,{ error:'Wait for the current character workflow to finish.' });
@@ -217,7 +244,7 @@ const server = createServer(async (req, res) => {`);
     }
 
     if ((req.method === 'GET' || req.method === 'POST') &&
-        (pathname === '/api/neo-reference' || pathname === '/api/neo-export')) {
+        (pathname === '/api/neo-reference' || pathname === '/api/neo-export' || pathname === '/api/neo-import-glb')) {
       try {
         return await transfer(req,res,url,pathname === '/api/neo-export' ? await allAssets() : null);
       } catch (error) {

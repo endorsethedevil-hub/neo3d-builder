@@ -15,6 +15,8 @@ let selected = 'jobs';
 let checkedProviders = false;
 let checkingProviders = false;
 let reference = null;
+let imported = null;
+let pendingImport = null;
 
 function selectDock(name) {
   const previous = conversations.get(selected);
@@ -81,6 +83,7 @@ const projectForm = document.getElementById('neo-project-form');
 const projectName = document.getElementById('neo-project-name');
 const projectSelect = document.getElementById('neo-project-select');
 const projectStatus = document.getElementById('neo-project-status');
+const importStatus = document.getElementById('neo-import-status');
 let project = null;
 const processButton = document.getElementById('neo-start-process');
 const processConfirm = document.getElementById('neo-process-confirm');
@@ -120,6 +123,14 @@ window.addEventListener('neo-process-log',({detail}) => {
 });
 
 function openProcess() {
+  if (imported) {
+    window.switchTab('s3');
+    if (imported.rigged && !processing) {
+      selectDock('jobs');
+      window.runStage3().catch(error => { importStatus.textContent = error.message; });
+    }
+    return;
+  }
   window.switchTab('s0');
   if (!reference) {
     referenceStatus.textContent = 'Choose a reference image first.';
@@ -134,9 +145,20 @@ function processEnded(ok = false) {
   markProcessStage(processStage,ok ? 'done' : 'error');
   window.switchTab('s'+processStage);
   processing = false;
-  processButton.disabled = !reference;
+  if (imported) importStatus.textContent = ok ? 'Game GLB exported.' : 'Stage 3 stopped. See the log.';
+  updateProcessButton();
 }
 window.addEventListener('neo-process-ended',event => processEnded(event.detail?.ok));
+window.addEventListener('neo-import-refine-started',() => {
+  processing = true;
+  processStage = 3;
+  resetProcessStages();
+  markProcessStage(3,'running');
+  window.switchTab('s3');
+  selectDock('jobs');
+  importStatus.textContent = 'Refining the imported model…';
+  updateProcessButton();
+});
 processConfirm.addEventListener('close',async () => {
   if (processConfirm.returnValue !== 'start' || !reference || processing) return;
   processing = true;
@@ -157,7 +179,7 @@ processConfirm.addEventListener('close',async () => {
 function showReference(ref) {
   if (!processing && ref?.path !== reference?.path) resetProcessStages();
   reference = ref;
-  processButton.disabled = !ref || processing;
+  updateProcessButton();
   document.body.classList.toggle('neo-has-reference',Boolean(ref));
   document.getElementById('s1-ref').value = ref?.file ?? '';
   referencePreview.hidden = !ref;
@@ -172,6 +194,55 @@ function showReference(ref) {
   referenceStatus.textContent = ref.name;
   chat.querySelector('[data-reference-picker]').title = 'Active reference: ' + ref.name;
 }
+
+function updateProcessButton() {
+  processButton.disabled = processing || (imported ? !imported.rigged : !reference);
+}
+
+function showImport(model,moveToStage) {
+  imported = model;
+  updateProcessButton();
+  if (!model) {
+    importStatus.textContent = '';
+    return;
+  }
+  document.getElementById('s3-in').value = model.file;
+  document.getElementById('s3-out').value = model.output;
+  document.getElementById('s3-noktx2').checked = true;
+  document.getElementById('s3-pbr').checked = true;
+  document.getElementById('s4-in').value = model.output;
+  document.getElementById('s4-out').value = model.output.replace(/\.glb$/i,'.fbx');
+  importStatus.textContent = model.rigged ? 'Imported '+model.name+'. Ready for Stage 3.' :
+    'Imported '+model.name+'. Stage 3 requires a Mixamo-rigged GLB.';
+  if (moveToStage) window.switchTab('s3');
+  window.dispatchEvent(new CustomEvent('neo-glb-imported',{detail:{path:model.completed ?? model.path}}));
+}
+
+async function uploadGlb(file) {
+  if (!/\.glb$/i.test(file.name)) {
+    window.switchTab('s3');
+    importStatus.textContent = 'Choose a .glb file to import a model.';
+    return;
+  }
+  if (!project) {
+    pendingImport = file;
+    window.switchTab('s0');
+    projectStatus.textContent = 'Create or select a project folder for '+file.name+'.';
+    return;
+  }
+  const name = project.name;
+  window.switchTab('s3');
+  importStatus.textContent = 'Importing '+file.name+'…';
+  try {
+    const response = await fetch('/api/neo-import-glb?'+new URLSearchParams({name:file.name,project:name}),{method:'POST',body:file});
+    const model = await response.json();
+    if (!response.ok) throw new Error(model.error);
+    if (project?.name === name) showImport(model,true);
+  } catch(error) {
+    importStatus.textContent = error.message;
+  }
+}
+window.addEventListener('neo-glb-import-request',({detail}) => { void uploadGlb(detail); });
 
 function applyProjectFields(active) {
   if (!active) return;
@@ -200,9 +271,18 @@ async function updateProject(data,changed) {
   for (const button of referenceButtons) button.disabled = !project;
   applyProjectFields(project);
   const name = project?.name;
-  const ref = project ? await fetch(referenceEndpoint).then(response=>response.json()) : null;
-  if (project?.name === name) showReference(ref?.path ? ref : null);
-  if (changed && project) window.dispatchEvent(new CustomEvent('neo-project-selected',{detail:project.name}));
+  const [ref,model] = project ? await Promise.all([referenceEndpoint,'/api/neo-import-glb']
+    .map(endpoint=>fetch(endpoint).then(response=>response.json()))) : [null,null];
+  if (project?.name !== name) return;
+  showReference(ref?.path ? ref : null);
+  showImport(model?.path ? model : null,false);
+  if (pendingImport && project) {
+    const file = pendingImport;
+    pendingImport = null;
+    await uploadGlb(file);
+  } else if (changed && project && !model?.path) {
+    window.dispatchEvent(new CustomEvent('neo-project-selected',{detail:project.name}));
+  }
 }
 
 async function chooseProject(name,create) {
@@ -248,7 +328,11 @@ referenceFile.addEventListener('change', async () => {
     const response = await fetch(referenceEndpoint+'?'+query, { method:'POST', body:file });
     const ref = await response.json();
     if (!response.ok) throw new Error(ref.error);
-    if (project?.name === name) showReference(ref);
+    if (project?.name === name) {
+      applyProjectFields(project);
+      showImport(null,false);
+      showReference(ref);
+    }
   } catch (error) {
     referenceStatus.textContent = error.message;
   } finally {

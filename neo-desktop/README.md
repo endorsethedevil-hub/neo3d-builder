@@ -19,6 +19,8 @@ Create or reopen a **project folder** in **S0** before selecting the reference. 
 
 Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, including its source reference, generated views, Blender scene and previews when present. **S0 Load Reference** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a chat message.
 
+Use **Import GLB** to bring an existing model into the current project. Studio copies the source into the project, opens S3, and sets **Input GLB (Stage 2 Output)** and **Output Game GLB**. Select **Run Stage 3 Refine** or **Start Process** to run local refinement. A Mixamo-compatible rig is required for S3. Importing does not run refinement or call an online service.
+
 Select **Start Process** in S0 or enter `Start Process` in a chat tab to review and approve the full character job. A confirmed job creates four views with the Codex subscription, submits HD multiview and Mixamo rigging through Tripo Studio MCP, then saves a Blender scene and refines the GLB locally. Log in to Codex and Tripo before starting. The job saves its Tripo task IDs and resumes the same jobs for the same reference. Mixamo animation clips and motion repair are separate steps for projects with animation inputs.
 
 The workspace opens S0 while the job checks its prerequisites and advances through S1, S2, and S3 as each stage begins. Completed tabs are marked, and a failure returns focus to the stage that stopped.

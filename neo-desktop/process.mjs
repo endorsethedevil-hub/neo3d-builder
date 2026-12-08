@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { loadConfig, resolveBlender } from '../lib/config.mjs';
 import { codexTripo, makeTripoModel } from './tripo.mjs';
-import { PROJECTS_ROOT, contained, projectId } from './projects.mjs';
+import { PROJECTS_ROOT, assertProjectOutput, contained, projectId } from './projects.mjs';
 
 const root = process.cwd();
 const views = { front:'frontal', left:'strict left profile', back:'strict rear', right:'strict right profile' };
@@ -39,6 +39,31 @@ function environment() {
     throw new Error('Sign in to Codex CLI with ChatGPT to generate the reference views.');
   }
   return {blender,disabledServers:codexTripo(),env:{...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'}};
+}
+
+async function refineImport([projectName,input,output,settings]) {
+  const project = {name:projectName,folder:await realpath(join(PROJECTS_ROOT,projectName))};
+  if (!contained(await realpath(PROJECTS_ROOT),project.folder) ||
+      !contained(project.folder,await realpath(input))) throw new Error('The imported GLB is outside the project folder.');
+  await assertProjectOutput(project,output);
+  if (!/\.glb$/i.test(output) || existsSync(output)) throw new Error('Choose a new GLB output filename.');
+  const options = JSON.parse(settings);
+  const blender = resolveBlender(loadConfig().config);
+  if (!blender) throw new Error('Blender was not found. Check the environment in Settings.');
+  const env = {...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'};
+  console.log('S3 · Validating the imported rigged GLB');
+  await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',input],env);
+  const pending = output.replace(/\.glb$/i,'-pending.glb');
+  const args = ['bin/charpipe.mjs','refine','all','--in',input,'--out',pending,'--skip-check',
+    '--work-dir',join(dirname(output),'refine',basename(output,extname(output))),
+    '--texture-px',String(options.texturePx || 2048)];
+  if (options.base) args.push('--base',String(options.base));
+  if (options.noKtx2) args.push('--no-ktx2');
+  if (options.pbr) args.push('--pbr');
+  await run(process.execPath,args,env);
+  await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
+  await rename(pending,output);
+  console.log('Game GLB: '+output);
 }
 
 async function generate(projectName,reference,plan) {
@@ -114,9 +139,11 @@ async function generate(projectName,reference,plan) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [name,ref,mode] = process.argv.slice(2);
-  if (!name || !ref) throw new Error('Load a reference image first.');
-  generate(name,resolve(ref),mode==='--plan').catch(error => {
+  const args = process.argv.slice(2);
+  const [name,ref,mode] = args;
+  const job = name === '--refine-import' ? refineImport(args.slice(1)) :
+    name && ref ? generate(name,resolve(ref),mode==='--plan') : Promise.reject(new Error('Load a reference image first.'));
+  job.catch(error => {
     console.error(error.message);
     process.exitCode = 1;
   });
