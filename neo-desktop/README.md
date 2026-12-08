@@ -15,13 +15,15 @@ git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 
 Open **Neo3D Builder** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
 
-Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, such as a Blender scene, previews, and the project's generated views when present. **S0 Referenz laden** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a Codex message.
+Create or reopen a **project folder** in **S0** before selecting the reference. Projects live next to the Git checkout in `projects/<project name>`. Studio stores imported images, generated views, intermediate files, and deliverables there. Existing files under the checkout's `workspace` remain available in the viewer.
+
+Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, including its source reference, generated views, Blender scene and previews when present. **S0 Referenz laden** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a chat message.
 
 Select **Start Process** in S0 or enter `Start Process` in a chat tab to review and approve the full character job. A confirmed job creates four views with the Codex subscription, submits HD multiview and Mixamo rigging through Tripo Studio MCP, then saves a Blender scene and refines the GLB locally. Log in to Codex and Tripo before starting. The job saves its Tripo task IDs and resumes the same jobs for the same reference. Mixamo animation clips and motion repair are separate steps for projects with animation inputs.
 
 The workspace opens S0 while the job checks its prerequisites and advances through S1, S2, and S3 as each stage begins. Completed tabs are marked, and a failure returns focus to the stage that stopped.
 
-Keep project files in `pipeline/workspace` and pipeline overrides in `pipeline/pipeline.config.json`. Desktop state is stored in `data`. You can set a startup GLB by writing `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. The app uses your existing ChatGPT sign-in for the read-only Codex chat. Tripo generation stays in the pipeline panel and requires deliberate execution there.
+Global pipeline overrides are read from `pipeline/pipeline.config.json`. Desktop state is stored in `data`. To set a legacy workspace GLB as the startup model when no project is selected, write `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. Tripo generation requires deliberate execution.
 
 The chat dock shows a tab for each available CLI login: Codex with ChatGPT, Claude Code with Claude, and Gemini CLI with cached Google sign-in. Account changes are detected when the window regains focus and during periodic checks. Conversations stay separate by provider. **Protokoll** remains available even without a chat login.
 

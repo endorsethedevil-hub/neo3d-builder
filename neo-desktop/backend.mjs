@@ -20,6 +20,7 @@ const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
   if (activeAction) neoTimeline.value = activeAction.time / activeAction.getClip().duration;`;
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
+const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
 const originalDoctorTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>`;
 const settingsTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')">Settings</button>`;
@@ -27,7 +28,13 @@ const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')
 const referenceDock = `<section class="pane" id="pane-s0">
   <div class="card">
     <div class="card-title">S0 Referenz laden</div>
-    <button class="btn primary" type="button" data-reference-picker>Bild auswählen</button>
+    <form id="neo-project-form">
+      <label>Neuer Projektordner<input id="neo-project-name" type="text" maxlength="60" required placeholder="z. B. Carnage V2"></label>
+      <button class="btn primary" type="submit">Ordner anlegen</button>
+    </form>
+    <label>Vorhandenes Projekt<select id="neo-project-select"><option value="">Projekt auswählen</option></select></label>
+    <div id="neo-project-status" role="status"></div>
+    <button class="btn primary" type="button" data-reference-picker disabled>Bild auswählen</button>
     <img id="neo-reference-preview" hidden alt="Aktive Referenz">
     <div id="neo-reference-status" role="status">PNG, JPEG oder WebP · bis 20 MB</div>
     <button id="neo-start-process" class="btn primary" type="button" disabled>Start Process</button>
@@ -70,6 +77,24 @@ const startupLoad = `
     } else {
       await window.loadDemo3D();
     }`;
+const projectViewer = `window.addEventListener('neo-project-selected', async event => {
+  await loadAssets();
+  const prefix = 'projects/' + event.detail + '/';
+  const models = assetCache.glbs.filter(item => item.name.startsWith(prefix));
+  const model = models.find(item => !item.name.endsWith('-rig.glb')) ?? models[0];
+  const chooser = document.getElementById('glb-select');
+  if (model) {
+    chooser.value = model.url;
+    await loadGlbUrl(model.url,model.name);
+  } else {
+    chooser.selectedIndex = -1;
+    clearModel();
+    window.neoModel = null;
+    window.dispatchEvent(new Event('neo-model-loaded'));
+    for (const id of ['st-name','st-tris','st-bones','st-socks','st-height']) document.getElementById(id).textContent = '—';
+  }
+});
+loadAssets();`;
 const loadFinishedModel = `      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();
       if (action === 'process') {
         const model = d.exitCode === 0 && assetCache.glbs.find(item => item.name === res.output);
@@ -99,7 +124,22 @@ registerHooks({
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference } from ${JSON.stringify(transferModule)};
+import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectList, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
+    replace("const server = createServer(async (req, res) => {", `async function allAssets() {
+  const base = scanAssets();
+  const project = await listProjectAssets();
+  return {...base,glbs:[...project.glbs,...base.glbs],anims:[...project.anims,...base.anims],viewSets:[...project.viewSets,...base.viewSets]};
+}
+const server = createServer(async (req, res) => {`);
+    replace("return sendJson(res, 200, scanAssets());", "return sendJson(res, 200, await allAssets());");
+    replace("    if (req.method === 'GET' && pathname.startsWith('/files/')) {", `    if (req.method === 'GET' && pathname.startsWith('/files/projects/')) {
+      const id = decodeURIComponent(pathname.slice('/files/'.length));
+      const item = /\\.(glb|png|jpe?g|webp)$/i.test(id) ? await projectFile(id) : null;
+      if (!item) { res.writeHead(404); return res.end('Not found'); }
+      return serveStaticFile(res,item.file);
+    }
+    if (req.method === 'GET' && pathname.startsWith('/files/')) {`);
     replace("function startJob(charpipeArgs) {", "function startJob(charpipeArgs, entry = CHARPIPE_BIN, label = '') {");
     replace("const cmdDisplay = `node bin/charpipe.mjs ${charpipeArgs.join(' ')}`;", "const cmdDisplay = label || 'node bin/charpipe.mjs ' + charpipeArgs.join(' ');");
     replace("[CHARPIPE_BIN, ...charpipeArgs]", "[entry, ...charpipeArgs]");
@@ -127,6 +167,7 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
       .replace("      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();", ${JSON.stringify(loadFinishedModel)})
       .replace("    st.textContent = 'ERROR';", "    st.textContent = 'ERROR'; if (action === 'process') window.dispatchEvent(new CustomEvent('neo-process-ended',{detail:{ok:false}}));")
       .replace('  if (mixer && isPlaying) mixer.update(dt);', ${JSON.stringify(timelineUpdate)})
+      .replace('loadAssets();', ${JSON.stringify(projectViewer)})
       .replace('</body>', '<script type="module">' + ${JSON.stringify(workbench)} + '</script></body>')
       .replace('    await window.loadDemo3D();', ${JSON.stringify(startupLoad)}));
   }
@@ -142,10 +183,16 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
       const ref = await activeReference();
       if (!ref || body.params.reference !== ref.path) return sendJson(res, 400, { error: 'Die Referenz fehlt oder wurde gewechselt.' });
       if ([...jobs.values()].some(job => job.status === 'running')) return sendJson(res, 409, { error: 'Ein Pipeline-Auftrag ist bereits aktiv.' });
-      const paths = processPaths(ref.name,ref.file);
-      const info = startJob([ref.name,ref.file],${JSON.stringify(fileURLToPath(workflowModule))},'Start Process · '+paths.project);
+      const paths = processPaths(ref);
+      const info = startJob([ref.project.name,ref.file],${JSON.stringify(fileURLToPath(workflowModule))},'Start Process · '+paths.project);
       processJob = info.id;
-      return sendJson(res,200,{...info,output:paths.output.split('\\\\').join('/')});
+      return sendJson(res,200,{...info,output:paths.asset});
+    }
+    const outputFields = {'concept-gen':'out','tripo-mcp':'outDir','refine-all':'output',
+      'mixamo-to-fbx':'output','motion-in-place':'lib','motion-strip-fingers':'lib'};
+    if (Object.hasOwn(outputFields,body.action)) {
+      try { await assertProjectOutput(await activeProject(),body.params?.[outputFields[body.action]]); }
+      catch(error) { return sendJson(res,400,{error:error.message}); }
     }
     const args = buildCharpipeArgs(body);`);
     replace("    const info = startJob(args);", `    if (jobs.get(processJob)?.status === 'running') {
@@ -156,10 +203,22 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
         return sendJson(res,409,{ error:'Der Auftrag kann bei Tripo bereits laufen und wird weiter überwacht.' });
       }
       if (job && job.status === 'running') {`);
-    replace("    if (req.method === 'POST' && pathname === '/api/run') {", `    if ((req.method === 'GET' || req.method === 'POST') &&
+    replace("    if (req.method === 'POST' && pathname === '/api/run') {", `    if ((req.method === 'GET' || req.method === 'POST') && pathname === '/api/neo-project') {
+      try {
+        let project;
+        if (req.method === 'POST') {
+          if (closing || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Warte, bis der aktuelle Auftrag abgeschlossen ist.'});
+          const selection = JSON.parse(await readBody(req));
+          project = await selectProject(selection.name,selection.create === true);
+        } else project = await activeProject();
+        return sendJson(res,200,{project,projects:await projectList()});
+      } catch(error) { return sendJson(res,400,{error:error.message}); }
+    }
+
+    if ((req.method === 'GET' || req.method === 'POST') &&
         (pathname === '/api/neo-reference' || pathname === '/api/neo-export')) {
       try {
-        return await transfer(req,res,url,pathname === '/api/neo-export' ? scanAssets() : null);
+        return await transfer(req,res,url,pathname === '/api/neo-export' ? await allAssets() : null);
       } catch (error) {
         if (res.headersSent) return res.destroy();
         return sendJson(res, 400, { error: error.message });

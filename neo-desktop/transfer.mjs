@@ -1,21 +1,16 @@
 import { createReadStream } from 'node:fs';
-import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { strToU8, zip } from 'fflate';
+import { activeProject, contained, projectFile, projectId, projectUrl, saveJson } from './projects.mjs';
 
 const archive = promisify(zip);
 const root = process.cwd();
 const workspace = join(root, 'workspace');
-const stateFile = resolve(root, '../data/reference.json');
 const maxUpload = 20 * 1024 ** 2;
 const maxPackage = 240 * 1024 ** 2;
-
-function contained(folder, file) {
-  const part = relative(folder, file);
-  return part && !isAbsolute(part) && !part.startsWith('..');
-}
 
 function fail(message) { throw new Error(message); }
 
@@ -55,41 +50,42 @@ function extension(bytes) {
 }
 
 export async function activeReference() {
+  const project = await activeProject();
+  if (!project) return null;
   let ref;
-  try { ref = JSON.parse(await readFile(stateFile, 'utf8')); }
+  try { ref = JSON.parse(await readFile(join(project.folder,'.neo3d-reference.json'), 'utf8')); }
   catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!/^workspace\/references\/[a-f0-9-]+\.(png|jpg|webp)$/.test(ref.path ?? '')) return null;
-  let file;
-  try { file = await realpath(resolve(root,ref.path)); }
-  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
-  if (!contained(await realpath(workspace),file)) return null;
-  return { ...ref, file };
+  if (!/^[a-f0-9-]+\.(png|jpg|webp)$/.test(ref.filename ?? '')) return null;
+  const path = projectId(project,join(project.folder,'reference',ref.filename));
+  const found = await projectFile(path);
+  return found ? { name:ref.name,path,url:projectUrl(path),file:found.file,project } : null;
 }
 
 async function saveReference(req, url) {
+  const project = await activeProject();
+  if (!project || url.searchParams.get('project') !== project.name) fail('Lege in S0 zuerst einen Projektordner an oder öffne ihn.');
   const image = await body(req,maxUpload);
   const ext = extension(image);
-  const dir = join(workspace,'references');
+  const dir = join(project.folder,'reference');
   await mkdir(dir,{recursive:true});
+  if (!contained(project.folder,await realpath(dir))) fail('Der Referenzordner liegt außerhalb des Projekts.');
   const filename = randomUUID()+ext;
-  await writeFile(join(dir,filename),image,{flag:'wx'});
-  const ref = { name: outputName(url.searchParams.get('name') ?? 'Referenz'+ext),
-    path:'workspace/references/'+filename };
-  const temp = stateFile+'.'+randomUUID();
-  await mkdir(dirname(stateFile),{recursive:true});
-  await writeFile(temp,JSON.stringify(ref),{flag:'wx'});
-  await rename(temp,stateFile);
-  return ref;
+  const file = join(dir,filename);
+  await writeFile(file,image,{flag:'wx'});
+  const name = outputName(url.searchParams.get('name') ?? 'Referenz'+ext);
+  await saveJson(join(project.folder,'.neo3d-reference.json'),{name,filename});
+  const path = projectId(project,file);
+  return {name,path,url:projectUrl(path),file};
 }
 
-async function packageModel(source, model, name) {
+async function packageModel(source, model, name, project) {
   const files = { ['Modell/'+outputName(name)]: model };
   let total = model.length;
   async function addFrom(dir, destination, filter) {
     let candidate;
     try { candidate = await realpath(dir); }
     catch (error) { if (error.code === 'ENOENT') return; throw error; }
-    if (!contained(await realpath(root),candidate)) return;
+    if (!contained(project ? project.folder : await realpath(root),candidate)) return;
     for (const entry of await readdir(candidate,{withFileTypes:true})) {
       if (!entry.isFile() || !filter(entry.name)) continue;
       const path = join(candidate,entry.name);
@@ -101,7 +97,12 @@ async function packageModel(source, model, name) {
   }
   if (source) {
     const dir = dirname(source);
-    if (basename(dir) === 'output' && contained(workspace,dir)) {
+    if (project) {
+      await addFrom(dir,'Projekt',file => /\.(glb|blend|png|jpe?g|webp)$/i.test(file) && !/-pending\.glb$/i.test(file));
+      await addFrom(join(dirname(dir),'views'),'Referenzen',file => /^(front|back|left|right)\.(png|jpg|webp)$/i.test(file));
+      const refName = basename(dirname(dir));
+      await addFrom(join(project.folder,'reference'),'Original',file => basename(file,extname(file)) === refName);
+    } else if (basename(dir) === 'output' && contained(workspace,dir)) {
       await addFrom(dir,'Projekt',file => /\.(glb|blend|png|jpe?g|webp)$/i.test(file));
       const project = basename(dirname(dir)).replace(/-multiview$/,'');
       await addFrom(join(workspace,'concepts',project),'Referenzen',
@@ -118,7 +119,7 @@ export async function transfer(req,res,url,assets) {
   if (url.pathname === '/api/neo-reference') {
     if (req.method === 'POST') return send(res,await saveReference(req,url));
     const ref = await activeReference();
-    return send(res,ref ? { name:ref.name,path:ref.path } : null);
+    return send(res,ref ? {name:ref.name,path:ref.path,url:ref.url,file:ref.file} : null);
   }
 
   const format = url.searchParams.get('format');
@@ -126,6 +127,7 @@ export async function transfer(req,res,url,assets) {
   let source;
   let name;
   let model;
+  let project;
   if (req.method === 'POST') {
     name = outputName(url.searchParams.get('name') ?? 'model.glb');
     model = await body(req,maxPackage);
@@ -133,8 +135,14 @@ export async function transfer(req,res,url,assets) {
   } else {
     const id = url.searchParams.get('model');
     if (!assets.glbs.some(item => item.name === id)) fail('Das angezeigte Modell wurde im Projekt nicht gefunden.');
-    source = await realpath(resolve(root,id));
-    if (!contained(await realpath(root),source)) fail('Das Modell liegt außerhalb des Projekts.');
+    if (id.startsWith('projects/')) {
+      const found = await projectFile(id);
+      if (!found) fail('Das Modell liegt außerhalb des Projekts.');
+      ({file:source,project} = found);
+    } else {
+      source = await realpath(resolve(root,id));
+      if (!contained(await realpath(root),source)) fail('Das Modell liegt außerhalb des Projekts.');
+    }
     name = basename(source);
     const length = (await stat(source)).size;
     if (format === 'glb') {
@@ -149,7 +157,7 @@ export async function transfer(req,res,url,assets) {
     attachment(res,'model/gltf-binary',name,model.length);
     return res.end(model);
   }
-  const bytes = await packageModel(source,model,name);
+  const bytes = await packageModel(source,model,name,project);
   attachment(res,'application/zip',name.replace(/\.glb$/i,'')+'.zip',bytes.length);
   res.end(bytes);
 }

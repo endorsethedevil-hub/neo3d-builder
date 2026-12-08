@@ -77,6 +77,11 @@ const referencePreview = document.getElementById('neo-reference-preview');
 const referenceStatus = document.getElementById('neo-reference-status');
 const referenceButtons = document.querySelectorAll('[data-reference-picker]');
 const referenceEndpoint = '/api/neo-reference';
+const projectForm = document.getElementById('neo-project-form');
+const projectName = document.getElementById('neo-project-name');
+const projectSelect = document.getElementById('neo-project-select');
+const projectStatus = document.getElementById('neo-project-status');
+let project = null;
 const processButton = document.getElementById('neo-start-process');
 const processConfirm = document.getElementById('neo-process-confirm');
 let processing = false;
@@ -154,34 +159,100 @@ function showReference(ref) {
   reference = ref;
   processButton.disabled = !ref || processing;
   document.body.classList.toggle('neo-has-reference',Boolean(ref));
-  if (!ref) return;
-  referencePreview.src = '/files/' + ref.path;
+  document.getElementById('s1-ref').value = ref?.file ?? '';
+  referencePreview.hidden = !ref;
+  if (!ref) {
+    referencePreview.removeAttribute('src');
+    referenceStatus.textContent = 'PNG, JPEG oder WebP · bis 20 MB';
+    chat.querySelector('[data-reference-picker]').title = 'Referenzbild hinzufügen';
+    return;
+  }
+  referencePreview.src = ref.url;
   referencePreview.hidden = false;
   referenceStatus.textContent = ref.name;
-  document.getElementById('s1-ref').value = ref.path;
   chat.querySelector('[data-reference-picker]').title = 'Aktive Referenz: ' + ref.name;
 }
 
-for (const button of referenceButtons) button.addEventListener('click', () => referenceFile.click());
-fetch(referenceEndpoint).then(response => response.json()).then(ref => {
-  if (ref?.path && !reference) showReference(ref);
-}).catch(() => {});
+function applyProjectFields(active) {
+  if (!active) return;
+  const paths = {
+    's1-out':'manual/views/front.png',
+    's2-name':'character',
+    's2-in':'manual/views',
+    's2-out':'manual/tripo',
+    's3-in':'manual/tripo/output/character_rig.glb',
+    's3-out':'manual/output/character.glb',
+    's4-in':'manual/output/character.glb',
+    's4-out':'manual/output/character.fbx',
+    's5-lib':'manual/animations/combat.glb'
+  };
+  for (const [id,path] of Object.entries(paths)) {
+    document.getElementById(id).value = id === 's2-name' ? path : active.folder + '/' + path;
+  }
+}
+
+async function updateProject(data,changed) {
+  project = data.project;
+  projectSelect.replaceChildren(new Option('Projekt auswählen',''),
+    ...data.projects.map(name=>new Option(name,name)));
+  if (project) projectSelect.value = project.name;
+  projectStatus.textContent = project?.folder ?? 'Lege einen Projektordner an, um loszulegen.';
+  for (const button of referenceButtons) button.disabled = !project;
+  applyProjectFields(project);
+  const name = project?.name;
+  const ref = project ? await fetch(referenceEndpoint).then(response=>response.json()) : null;
+  if (project?.name === name) showReference(ref?.path ? ref : null);
+  if (changed && project) window.dispatchEvent(new CustomEvent('neo-project-selected',{detail:project.name}));
+}
+
+async function chooseProject(name,create) {
+  const createButton = projectForm.querySelector('button');
+  createButton.disabled = projectSelect.disabled = true;
+  try {
+    const response = await fetch('/api/neo-project',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,create})
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    await updateProject(data,true);
+  } finally { createButton.disabled = projectSelect.disabled = false; }
+}
+
+projectForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  try { await chooseProject(projectName.value,true); projectName.value = ''; }
+  catch(error) { projectStatus.textContent = error.message; }
+});
+projectSelect.addEventListener('change',async () => {
+  if (!projectSelect.value) return;
+  try { await chooseProject(projectSelect.value,false); }
+  catch(error) { projectStatus.textContent = error.message; }
+});
+fetch('/api/neo-project').then(response=>response.json()).then(data=>updateProject(data,Boolean(data.project)))
+  .catch(error=>{projectStatus.textContent=error.message;});
+
+for (const button of referenceButtons) button.addEventListener('click', () => {
+  if (project) referenceFile.click();
+  else window.switchTab('s0');
+});
 referenceFile.addEventListener('change', async () => {
   const file = referenceFile.files[0];
-  if (!file) return;
+  if (!file || !project) return;
+  const name = project.name;
   referenceFile.value = '';
   for (const button of referenceButtons) button.disabled = true;
   window.switchTab('s0');
   referenceStatus.textContent = 'Speichere Referenz …';
   try {
-    const response = await fetch(referenceEndpoint+'?name='+encodeURIComponent(file.name), { method:'POST', body:file });
+    const query = new URLSearchParams({name:file.name,project:name});
+    const response = await fetch(referenceEndpoint+'?'+query, { method:'POST', body:file });
     const ref = await response.json();
     if (!response.ok) throw new Error(ref.error);
-    showReference(ref);
+    if (project?.name === name) showReference(ref);
   } catch (error) {
     referenceStatus.textContent = error.message;
   } finally {
-    for (const button of referenceButtons) button.disabled = false;
+    for (const button of referenceButtons) button.disabled = !project;
   }
 });
 

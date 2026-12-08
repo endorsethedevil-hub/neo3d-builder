@@ -1,22 +1,25 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { basename, extname, join, relative, resolve } from 'node:path';
+import { mkdir, readFile, realpath, rename, writeFile } from 'node:fs/promises';
+import { basename, dirname, extname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { loadConfig, resolveBlender } from '../lib/config.mjs';
 import { codexTripo, makeTripoModel } from './tripo.mjs';
+import { PROJECTS_ROOT, contained, projectId } from './projects.mjs';
 
 const root = process.cwd();
 const views = { front:'frontal', left:'strict left profile', back:'strict rear', right:'strict right profile' };
 
-export function processPaths(name,ref) {
-  const title = basename(name,extname(name)).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,42);
-  const suffix = basename(ref).match(/^[0-9a-f]{8}(?=-)/)?.[0];
+export function processPaths(ref) {
+  const {project:folder,file} = ref;
+  const title = folder.name.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,42);
+  const suffix = basename(file).match(/^[0-9a-f]{8}(?=-)/)?.[0];
   if (!suffix) throw new Error('Ungültige Referenz-ID.');
   const project = (title || 'charakter')+'-'+suffix;
-  const jobDir = join('workspace','tripo',project);
-  return {project,jobDir,viewDir:join('workspace','concepts',project),output:join(jobDir,'output',project+'.glb')};
+  const jobDir = join(folder.folder,'runs',basename(file,extname(file)));
+  const output = join(jobDir,'output',project+'.glb');
+  return {project,jobDir,viewDir:join(jobDir,'views'),output,asset:projectId(folder,output)};
 }
 
 function run(binary,args,env) {
@@ -38,8 +41,13 @@ function environment() {
   return {blender,disabledServers:codexTripo(),env:{...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'}};
 }
 
-async function generate(name,reference,plan) {
-  const locations = processPaths(name,reference);
+async function generate(projectName,reference,plan) {
+  const folder = await realpath(join(PROJECTS_ROOT,projectName));
+  const file = await realpath(reference);
+  if (!contained(await realpath(PROJECTS_ROOT),folder) || dirname(dirname(file)) !== folder || basename(dirname(file)) !== 'reference') {
+    throw new Error('Die Referenz liegt außerhalb des Projektordners.');
+  }
+  const locations = processPaths({file,project:{name:projectName,folder}});
   const {project,jobDir,viewDir,output} = locations;
   if (plan) {
     console.log(JSON.stringify({reference,steps:['S1 · Vier Ansichten','S2 · Tripo HD und Mixamo-Rig','S3 · Blender und GLB'],output},null,2));
@@ -48,13 +56,16 @@ async function generate(name,reference,plan) {
   const {blender,disabledServers,env} = environment();
   await mkdir(viewDir,{recursive:true});
   await mkdir(join(jobDir,'output'),{recursive:true});
+  if (!contained(folder,await realpath(viewDir)) || !contained(folder,await realpath(join(jobDir,'output')))) {
+    throw new Error('Das Ziel liegt außerhalb des Projektordners.');
+  }
   const state = join(jobDir,'run.json');
-  const record = existsSync(state) ? JSON.parse(await readFile(state,'utf8')) : { reference:relative(root,reference) };
+  const record = existsSync(state) ? JSON.parse(await readFile(state,'utf8')) : { reference:relative(folder,file) };
   const save = async () => {
     await writeFile(state+'.tmp',JSON.stringify(record,null,2));
     await rename(state+'.tmp',state);
   };
-  if (record.reference !== relative(root,reference)) throw new Error('Der Projektordner gehört zu einer anderen Referenz.');
+  if (record.reference !== relative(folder,file)) throw new Error('Der Laufordner gehört zu einer anderen Referenz.');
   await save();
 
   console.log('[neo3d-stage:s1]');

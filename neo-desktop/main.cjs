@@ -1,6 +1,6 @@
 const { app, BrowserWindow, dialog, shell, session } = require('electron');
 const { spawn, fork, execFileSync } = require('node:child_process');
-const { mkdirSync, appendFileSync, existsSync, mkdtempSync, writeFileSync, renameSync, rmSync } = require('node:fs');
+const { mkdirSync, appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, renameSync, rmSync } = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
 
@@ -134,7 +134,16 @@ async function start() {
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.defaultSession.on('will-download', (_event, item) => {
     if (!item.getURL().startsWith('blob:' + origin + '/')) return;
-    const exports = path.join(root,'exports');
+    let target = root;
+    try {
+      const {name} = JSON.parse(readFileSync(path.join(data,'project.json'),'utf8'));
+      const projects = realpathSync(path.join(root,'projects'));
+      if (typeof name === 'string' && name === path.basename(name) && !name.includes(':')) {
+        const project = realpathSync(path.join(projects,name));
+        if (path.dirname(project) === projects) target = project;
+      }
+    } catch { }
+    const exports = path.join(target,'exports');
     mkdirSync(exports,{recursive:true});
     item.setSaveDialogOptions({ defaultPath:path.join(exports,path.basename(item.getFilename())) });
   });
