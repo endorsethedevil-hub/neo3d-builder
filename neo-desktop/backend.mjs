@@ -29,6 +29,7 @@ const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
   if (activeAction) neoTimeline.value = activeAction.time / activeAction.getClip().duration;`;
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
+const animationModule = new URL('./animation.mjs', import.meta.url).href;
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
 let folderRequest;
@@ -114,6 +115,7 @@ const projectViewer = `window.addEventListener('neo-project-selected', async eve
     await loadGlbUrl(model.url,model.name);
   } else {
     chooser.selectedIndex = -1;
+    ++modelLoadId;
     clearModel();
     window.neoModel = null;
     window.dispatchEvent(new Event('neo-model-loaded'));
@@ -158,6 +160,7 @@ registerHooks({
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
+import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(animationModule)};
 import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
@@ -208,12 +211,17 @@ const server = createServer(async (req, res) => {`);
       .replace('+ Open GLB', 'Import GLB')
       .replace('<label>Input Rigged GLB (Stage 2 output)', '<div id="neo-import-status" class="muted" role="status"></div><label>Input GLB (Stage 2 Output)')
       .replace('id="glb-file-input" type="file" accept=".glb,.gltf"', 'id="glb-file-input" type="file" accept=".glb"')
-      .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly) { window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
+      .replace('id="anim-file-input" type="file" accept=".glb,.gltf"', 'id="anim-file-input" type="file" accept=".glb,.gltf,.fbx"')
+      .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly || file.name.toLowerCase().endsWith('.fbx')) { window.dispatchEvent(new CustomEvent(animOnly ? 'neo-fbx-animation-request' : 'neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
+      .replace('  if (!activeRoot || !clips.length) return;', '  if (!activeRoot || !clips.length) return; mixer?.stopAllAction();')
+      .replace('window.loadSelectedGlb =', "window.neoPlayFbxClip = async (url,target) => { const gltf = await gltfLoader.loadAsync(url); if (window.neoModel !== target) return false; if (!gltf.animations.length) throw new Error('The imported file contains no animation clip.'); attachClips(gltf.animations); return true; }; window.loadSelectedGlb =")
       .replace('    loadGlbUrl(URL.createObjectURL(file), file.name, false);', "    window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file}));")
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})
       .replace('<pre id="console-body" class="console-body"></pre>', '<pre id="console-body" class="console-body" hidden></pre>' + ${JSON.stringify(dock)})
       .replace('<div id="anim-bar" class="vp-anim-bar">', '<div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation position">')
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
+      .replace('async function loadGlbUrl(url, label, animOnly = false) {', 'let modelLoadId = 0; async function loadGlbUrl(url, label, animOnly = false) { const loadId = animOnly ? modelLoadId : ++modelLoadId;')
+      .replace('if (animOnly) attachClips(gltf.animations);', 'if (loadId !== modelLoadId) return; if (animOnly) attachClips(gltf.animations);')
       .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
       .replace("  stopBtn.style.display = 'inline-flex';", "  stopBtn.style.display = action === 'process' ? 'none' : 'inline-flex';")
       .replace('  currentJobId = res.id;', "  currentJobId = res.id; if (res.stage3) { stopBtn.style.display = 'none'; window.dispatchEvent(new Event('neo-import-refine-started')); }")
@@ -298,6 +306,21 @@ const server = createServer(async (req, res) => {`);
       }
     }
 
+    if (req.method === 'POST' && pathname === '/api/neo-animation-fbx') {
+      if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
+      try {
+        return sendJson(res,200,await importFbx(req,url,await allAssets()));
+      } catch (error) {
+        return sendJson(res,400,{error:error.message});
+      }
+    }
+
+    if (req.method === 'GET' && pathname.startsWith('/api/neo-animation-clips/')) {
+      const clip = sharedAnimation(pathname.split('/').slice(3).join('/'));
+      if (!clip) { res.writeHead(404); return res.end('Not found'); }
+      return serveStaticFile(res,clip);
+    }
+
     if (req.method === 'GET' && pathname === '/api/neo-chat/providers') {
       return sendJson(res, 200, await chatProviders(resolve(REPO_ROOT, '../data')));
     }
@@ -321,7 +344,7 @@ process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
   const active = [...jobs.values()].filter(job => job.status === 'running');
-  Promise.allSettled([...chatJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
+  Promise.allSettled([...chatJobs, ...animationJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
     server.close(() => process.disconnect());
     server.closeAllConnections();
   });

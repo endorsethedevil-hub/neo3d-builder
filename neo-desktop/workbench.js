@@ -387,6 +387,40 @@ for (const button of formats) button.addEventListener('click', async () => {
   }
 });
 
+const animationInput = document.getElementById('anim-file-input');
+const animationStatus = document.createElement('span');
+animationStatus.className = 'neo-viewport-info';
+animationStatus.style.bottom = '76px';
+animationStatus.setAttribute('role','status');
+animationStatus.hidden = true;
+document.querySelector('.vp-telemetry').before(animationStatus);
+
+window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
+  if (animationInput.disabled) return;
+  const target = window.neoModel;
+  const path = target && new URL(target.url,location.origin).pathname;
+  animationStatus.hidden = false;
+  if (!path?.startsWith('/files/')) {
+    animationStatus.textContent = 'Load a rigged GLB before importing an FBX animation.';
+    return;
+  }
+  animationInput.disabled = true;
+  animationStatus.textContent = 'Transferring animation in Blender…';
+  try {
+    const model = decodeURIComponent(path.slice('/files/'.length));
+    const params = new URLSearchParams({model,name:file.name});
+    const response = await fetch('/api/neo-animation-fbx?'+params,{method:'POST',body:file});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    const playing = window.neoModel === target && await window.neoPlayFbxClip(result.url,target);
+    animationStatus.textContent = playing ? 'Playing '+result.name : 'Animation saved for the previous model.';
+  } catch (error) {
+    animationStatus.textContent = error.message;
+  } finally {
+    animationInput.disabled = false;
+  }
+});
+
 function renderConversation(conversation) {
   const log = document.getElementById('neo-chat-log');
   log.replaceChildren(...conversation.messages.map(({role,text}) => {

@@ -30,7 +30,7 @@ function attachment(res, type, filename, length) {
   });
 }
 
-async function body(req, limit) {
+export async function body(req, limit) {
   const chunks = [];
   let size = 0;
   if (Number(req.headers['content-length']) > limit) fail('The file exceeds the size limit.');
