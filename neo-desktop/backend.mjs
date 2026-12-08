@@ -75,7 +75,7 @@ const loadFinishedModel = `      if (action === 'demo' && d.exitCode === 0) wind
           document.getElementById('glb-select').value = model.url;
           loadGlbUrl(model.url,model.name);
         }
-        window.dispatchEvent(new Event('neo-process-ended'));
+        window.dispatchEvent(new CustomEvent('neo-process-ended',{detail:{ok:d.exitCode === 0}}));
       }`;
 process.env.CHARPIPE_MCP_RUNNER = tripoRunner;
 
@@ -119,9 +119,10 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
       .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
       .replace("  stopBtn.style.display = 'inline-flex';", "  stopBtn.style.display = action === 'process' ? 'none' : 'inline-flex';")
+      .replace("    appendLog(d.text, d.stream);", "    if (action === 'process' && d.stream === 'stdout') window.dispatchEvent(new CustomEvent('neo-process-log',{detail:d.text})); appendLog(d.text, d.stream);")
       .replace("    loadAssets().then(() => {", "    loadAssets().finally(() => {")
       .replace("      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();", ${JSON.stringify(loadFinishedModel)})
-      .replace("    st.textContent = 'ERROR';", "    st.textContent = 'ERROR'; if (action === 'process') window.dispatchEvent(new Event('neo-process-ended'));")
+      .replace("    st.textContent = 'ERROR';", "    st.textContent = 'ERROR'; if (action === 'process') window.dispatchEvent(new CustomEvent('neo-process-ended',{detail:{ok:false}}));")
       .replace('  if (mixer && isPlaying) mixer.update(dt);', ${JSON.stringify(timelineUpdate)})
       .replace('</body>', '<script type="module">' + ${JSON.stringify(workbench)} + '</script></body>')
       .replace('    await window.loadDemo3D();', ${JSON.stringify(startupLoad)}));

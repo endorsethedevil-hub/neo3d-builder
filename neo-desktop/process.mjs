@@ -57,6 +57,7 @@ async function generate(name,reference,plan) {
   if (record.reference !== relative(root,reference)) throw new Error('Der Projektordner gehört zu einer anderen Referenz.');
   await save();
 
+  console.log('[neo3d-stage:s1]');
   console.log('S1 · Vier orthografische Ansichten');
   for (const [view,camera] of Object.entries(views)) {
     const image = join(viewDir,view+'.png');
@@ -78,10 +79,12 @@ async function generate(name,reference,plan) {
     if (meta.format !== 'png' || !meta.width || !meta.height) throw new Error('Ungültige Ansicht: '+view);
   }
 
+  console.log('[neo3d-stage:s2]');
   const raw = join(jobDir,'output',project+'-rig.glb');
   if (!existsSync(raw)) await makeTripoModel(project,viewDir,raw,record,save,disabledServers);
   await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000',raw],env);
 
+  console.log('[neo3d-stage:s3]');
   console.log('S3 · Editierbare Blender-Datei und optimiertes GLB');
   const blend = join(jobDir,'output',project+'.blend');
   if (!existsSync(blend)) {

@@ -14,6 +14,10 @@
 .topbar .tabs { display:flex; background: none; border: 0; align-self: stretch; }
 .topbar .tab { padding: 0 11px; font-size: 12px; font-weight: 500; border-bottom-width: 2px; white-space: nowrap; }
 .topbar .tab.active { background: #272a2e; color: var(--text); border-color: var(--blue); }
+.topbar .tab[data-process-state]::after { margin-left:5px; font-size:11px; }
+.topbar .tab[data-process-state="running"]::after { content:'●'; color:var(--blue); }
+.topbar .tab[data-process-state="done"]::after { content:'✓'; color:var(--blue); }
+.topbar .tab[data-process-state="error"]::after { content:'!'; color:var(--danger); }
 .sidebar { grid-area: 2 / 2 / 4 / 3; border: 0; border-left: 1px solid var(--border); min-width: 0; }
 .command-title { border-bottom: 1px solid var(--border); background: #34383d; padding: 8px 11px; font-weight: 600; font-size: 12px; }
 .pane { padding: 7px; gap: 6px; }

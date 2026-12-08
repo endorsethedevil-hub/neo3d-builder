@@ -19,6 +19,8 @@ Use **Export** in the viewport toolbar to save the model currently displayed as 
 
 Select **Start Process** in S0 or enter `Start Process` in a chat tab to review and approve the full character job. A confirmed job creates four views with the Codex subscription, submits HD multiview and Mixamo rigging through Tripo Studio MCP, then saves a Blender scene and refines the GLB locally. Log in to Codex and Tripo before starting. The job saves its Tripo task IDs and resumes the same jobs for the same reference. Mixamo animation clips and motion repair are separate steps for projects with animation inputs.
 
+The workspace opens S0 while the job checks its prerequisites and advances through S1, S2, and S3 as each stage begins. Completed tabs are marked, and a failure returns focus to the stage that stopped.
+
 Keep project files in `pipeline/workspace` and pipeline overrides in `pipeline/pipeline.config.json`. Desktop state is stored in `data`. You can set a startup GLB by writing `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. The app uses your existing ChatGPT sign-in for the read-only Codex chat. Tripo generation stays in the pipeline panel and requires deliberate execution there.
 
 The chat dock shows a tab for each available CLI login: Codex with ChatGPT, Claude Code with Claude, and Gemini CLI with cached Google sign-in. Account changes are detected when the window regains focus and during periodic checks. Conversations stay separate by provider. **Protokoll** remains available even without a chat login.

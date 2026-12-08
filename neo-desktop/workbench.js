@@ -80,7 +80,39 @@ const referenceEndpoint = '/api/neo-reference';
 const processButton = document.getElementById('neo-start-process');
 const processConfirm = document.getElementById('neo-process-confirm');
 let processing = false;
+let processStage = 0;
+let processLog = '';
+const processTabs = ['s0','s1','s2','s3'].map(id => document.querySelector('.tab[data-tab="'+id+'"]'));
 window.switchTab('s0');
+
+function markProcessStage(index,state) {
+  const tab = processTabs[index];
+  if (!tab.dataset.stageLabel) tab.dataset.stageLabel = tab.textContent.trim();
+  tab.dataset.processState = state;
+  const labels = { running:'läuft', done:'abgeschlossen', error:'fehlgeschlagen' };
+  tab.setAttribute('aria-label',tab.dataset.stageLabel+' '+labels[state]);
+}
+
+function resetProcessStages() {
+  for (const tab of processTabs) {
+    delete tab.dataset.processState;
+    tab.removeAttribute('aria-label');
+  }
+}
+
+window.addEventListener('neo-process-log',({detail}) => {
+  if (!processing) return;
+  const lines = (processLog+detail).split('\n');
+  processLog = lines.pop();
+  for (const line of lines) {
+    const stage = /^\[neo3d-stage:s([1-3])\]\r?$/.exec(line);
+    if (!stage || Number(stage[1]) !== processStage+1) continue;
+    markProcessStage(processStage,'done');
+    processStage++;
+    markProcessStage(processStage,'running');
+    window.switchTab('s'+processStage);
+  }
+});
 
 function openProcess() {
   window.switchTab('s0');
@@ -92,14 +124,22 @@ function openProcess() {
   }
 }
 processButton.addEventListener('click',openProcess);
-function processEnded() {
+function processEnded(ok = false) {
+  if (!processing) return;
+  markProcessStage(processStage,ok ? 'done' : 'error');
+  window.switchTab('s'+processStage);
   processing = false;
   processButton.disabled = !reference;
 }
-window.addEventListener('neo-process-ended',processEnded);
+window.addEventListener('neo-process-ended',event => processEnded(event.detail?.ok));
 processConfirm.addEventListener('close',async () => {
   if (processConfirm.returnValue !== 'start' || !reference || processing) return;
   processing = true;
+  processStage = 0;
+  processLog = '';
+  resetProcessStages();
+  markProcessStage(0,'running');
+  window.switchTab('s0');
   processButton.disabled = true;
   selectDock('jobs');
   try { await window.runAction('process',{ reference:reference.path, approved:true }); }
@@ -110,6 +150,7 @@ processConfirm.addEventListener('close',async () => {
 });
 
 function showReference(ref) {
+  if (!processing && ref?.path !== reference?.path) resetProcessStages();
   reference = ref;
   processButton.disabled = !ref || processing;
   document.body.classList.toggle('neo-has-reference',Boolean(ref));
