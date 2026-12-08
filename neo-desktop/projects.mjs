@@ -18,11 +18,11 @@ function validName(input) {
 }
 
 async function projectByName(name) {
-  if (!validName(name)) throw new Error('Verwende einen gültigen Ordnernamen mit bis zu 60 Zeichen.');
+  if (!validName(name)) throw new Error('Use a valid folder name of up to 60 characters.');
   const folder = await realpath(join(PROJECTS_ROOT,name));
   const base = await realpath(PROJECTS_ROOT);
   if (!contained(base,folder) || relative(base,folder).toLowerCase() !== name.toLowerCase() || !(await stat(folder)).isDirectory()) {
-    throw new Error('Der Ordner liegt außerhalb der Neo3D-Projekte.');
+    throw new Error('This folder is outside the Neo3D projects directory.');
   }
   return { name,folder };
 }
@@ -54,11 +54,11 @@ export async function saveJson(path,value) {
 
 export async function selectProject(input,create) {
   const name = typeof input === 'string' ? input.trim() : '';
-  if (!validName(name)) throw new Error('Verwende einen gültigen Ordnernamen mit bis zu 60 Zeichen.');
+  if (!validName(name)) throw new Error('Use a valid folder name of up to 60 characters.');
   if (create) {
     await mkdir(PROJECTS_ROOT,{recursive:true});
     try { await mkdir(join(PROJECTS_ROOT,name)); }
-    catch(error) { if (error.code === 'EEXIST') throw new Error('Der Ordner existiert schon. Wähle ihn in der Projektliste.'); throw error; }
+    catch(error) { if (error.code === 'EEXIST') throw new Error('This folder already exists. Select it from the project list.'); throw error; }
   }
   const project = await projectByName(name);
   await saveJson(activeFile,{name});
@@ -85,12 +85,12 @@ export async function projectFile(id) {
 
 export async function assertProjectOutput(project,path) {
   const file = resolve(REPO_ROOT,String(path ?? ''));
-  if (!project || !contained(project.folder,file)) throw new Error('Wähle einen Ausgabepfad im aktiven S0-Projektordner.');
+  if (!project || !contained(project.folder,file)) throw new Error('Choose an output path inside the active S0 project folder.');
   let candidate = file;
   for (;;) {
     try {
       const actual = await realpath(candidate);
-      if (actual !== project.folder && !contained(project.folder,actual)) throw new Error('Das Ziel liegt außerhalb des Projekts.');
+      if (actual !== project.folder && !contained(project.folder,actual)) throw new Error('The destination is outside the project folder.');
       return;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;

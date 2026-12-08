@@ -19,6 +19,7 @@ let finished = false;
 
 mkdirSync(data, { recursive: true });
 app.setName('Neo3D Builder');
+app.commandLine.appendSwitch('lang','en-US');
 app.setPath('userData', data);
 app.setPath('sessionData', data);
 app.setAppUserModelId('NEOCRONOMICON.N30Build');
@@ -62,11 +63,11 @@ async function update() {
   }
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0' };
   const remote = gitOutput('for-each-ref', '--format=%(upstream:remotename)', 'refs/heads/' + gitOutput('branch', '--show-current').toString().trim()).toString().trim();
-  if (!remote) throw new Error('Kein GitHub-Updatezweig eingerichtet.');
+  if (!remote) throw new Error('No GitHub update branch is configured.');
   await run(git, ['-c', 'credential.interactive=never', '-c', 'http.lowSpeedLimit=100', '-c', 'http.lowSpeedTime=8', 'fetch', remote], env);
   const target = gitOutput('rev-parse', '@{upstream}').toString().trim();
   if (target === gitOutput('rev-parse', 'HEAD').toString().trim() && existsSync(path.join(repo,'node_modules','three'))) {
-    record('GitHub: aktuelle Version ' + target);
+    record('GitHub: current version ' + target);
     return false;
   }
   await run(git, ['merge-base', '--is-ancestor', 'HEAD', target], env);
@@ -171,7 +172,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_event, argv) => {
     if (updating) return;
     if (argv.includes('--stop')) app.quit();
-    else if (argv.includes('--update')) dialog.showMessageBoxSync({ message: 'Schließe Neo3D Builder und starte UPDATE.cmd erneut.' });
+    else if (argv.includes('--update')) dialog.showMessageBoxSync({ message: 'Close Neo3D Builder, then run UPDATE.cmd again.' });
     else if (window) { window.restore(); window.focus(); }
   });
 
@@ -189,7 +190,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.argv.includes('--stop')) return app.quit();
     if (updating) {
       const changed = await update();
-      dialog.showMessageBoxSync({ type:'info', title:'Neo3D Builder', message:changed ? 'Update installiert.' : 'Die Anwendung ist aktuell.' });
+      dialog.showMessageBoxSync({ type:'info', title:'Neo3D Builder', message:changed ? 'Update installed.' : 'The app is up to date.' });
       return app.quit();
     }
     if (!process.argv.includes('--skip-update')) {
@@ -199,7 +200,7 @@ if (!app.requestSingleInstanceLock()) {
           return app.quit();
         }
       } catch (error) {
-        record('Automatisches Update übersprungen: ' + error.message);
+        record('Automatic update skipped: ' + error.message);
       }
     }
     return start();

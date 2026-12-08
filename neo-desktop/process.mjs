@@ -15,7 +15,7 @@ export function processPaths(ref) {
   const {project:folder,file} = ref;
   const title = folder.name.toLowerCase().normalize('NFD').replace(/\p{M}/gu,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,42);
   const suffix = basename(file).match(/^[0-9a-f]{8}(?=-)/)?.[0];
-  if (!suffix) throw new Error('Ungültige Referenz-ID.');
+  if (!suffix) throw new Error('Invalid reference ID.');
   const project = (title || 'charakter')+'-'+suffix;
   const jobDir = join(folder.folder,'runs',basename(file,extname(file)));
   const output = join(jobDir,'output',project+'.glb');
@@ -26,17 +26,17 @@ function run(binary,args,env) {
   return new Promise((resolve,reject) => {
     const child = spawn(binary,args,{cwd:root,env,stdio:'inherit',windowsHide:true});
     child.once('error',reject);
-    child.once('close',code => code === 0 ? resolve() : reject(new Error(basename(binary)+' endete mit Code '+code+'.')));
+    child.once('close',code => code === 0 ? resolve() : reject(new Error(basename(binary)+' exited with code '+code+'.')));
   });
 }
 
 function environment() {
   const blender = resolveBlender(loadConfig().config);
-  if (!blender) throw new Error('Blender fehlt. Prüfe die Umgebung unter Settings.');
+  if (!blender) throw new Error('Blender was not found. Check the environment in Settings.');
   execFileSync('python3',['--version'],{windowsHide:true,stdio:'ignore'});
   const login = spawnSync('codex',['login','status'],{windowsHide:true,encoding:'utf8',timeout:5000});
   if (login.status !== 0 || !`${login.stdout}\n${login.stderr}`.includes('Logged in using ChatGPT')) {
-    throw new Error('Für die Ansichten ist die ChatGPT-Anmeldung in Codex CLI erforderlich.');
+    throw new Error('Sign in to Codex CLI with ChatGPT to generate the reference views.');
   }
   return {blender,disabledServers:codexTripo(),env:{...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'}};
 }
@@ -45,19 +45,19 @@ async function generate(projectName,reference,plan) {
   const folder = await realpath(join(PROJECTS_ROOT,projectName));
   const file = await realpath(reference);
   if (!contained(await realpath(PROJECTS_ROOT),folder) || dirname(dirname(file)) !== folder || basename(dirname(file)) !== 'reference') {
-    throw new Error('Die Referenz liegt außerhalb des Projektordners.');
+    throw new Error('The reference is outside the project folder.');
   }
   const locations = processPaths({file,project:{name:projectName,folder}});
   const {project,jobDir,viewDir,output} = locations;
   if (plan) {
-    console.log(JSON.stringify({reference,steps:['S1 · Vier Ansichten','S2 · Tripo HD und Mixamo-Rig','S3 · Blender und GLB'],output},null,2));
+    console.log(JSON.stringify({reference,steps:['S1 · Four reference views','S2 · Tripo HD and Mixamo rig','S3 · Blender and GLB'],output},null,2));
     return;
   }
   const {blender,disabledServers,env} = environment();
   await mkdir(viewDir,{recursive:true});
   await mkdir(join(jobDir,'output'),{recursive:true});
   if (!contained(folder,await realpath(viewDir)) || !contained(folder,await realpath(join(jobDir,'output')))) {
-    throw new Error('Das Ziel liegt außerhalb des Projektordners.');
+    throw new Error('The destination is outside the project folder.');
   }
   const state = join(jobDir,'run.json');
   const record = existsSync(state) ? JSON.parse(await readFile(state,'utf8')) : { reference:relative(folder,file) };
@@ -65,11 +65,11 @@ async function generate(projectName,reference,plan) {
     await writeFile(state+'.tmp',JSON.stringify(record,null,2));
     await rename(state+'.tmp',state);
   };
-  if (record.reference !== relative(folder,file)) throw new Error('Der Laufordner gehört zu einer anderen Referenz.');
+  if (record.reference !== relative(folder,file)) throw new Error('This run folder belongs to a different reference.');
   await save();
 
   console.log('[neo3d-stage:s1]');
-  console.log('S1 · Vier orthografische Ansichten');
+  console.log('S1 · Four orthographic reference views');
   for (const [view,camera] of Object.entries(views)) {
     const image = join(viewDir,view+'.png');
     if (!existsSync(image)) {
@@ -87,7 +87,7 @@ async function generate(projectName,reference,plan) {
         '--out',image,'--ref',reference,...(view==='front'?[]:['--ref',join(viewDir,'front.png')]),'--yes'],env);
     }
     const meta = await sharp(image).metadata();
-    if (meta.format !== 'png' || !meta.width || !meta.height) throw new Error('Ungültige Ansicht: '+view);
+    if (meta.format !== 'png' || !meta.width || !meta.height) throw new Error('Invalid reference view: '+view);
   }
 
   console.log('[neo3d-stage:s2]');
@@ -96,7 +96,7 @@ async function generate(projectName,reference,plan) {
   await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000',raw],env);
 
   console.log('[neo3d-stage:s3]');
-  console.log('S3 · Editierbare Blender-Datei und optimiertes GLB');
+  console.log('S3 · Editable Blender file and optimized GLB');
   const blend = join(jobDir,'output',project+'.blend');
   if (!existsSync(blend)) {
     await run(blender,['-b','--factory-startup','--python-exit-code','1','-P',
@@ -109,13 +109,13 @@ async function generate(projectName,reference,plan) {
     await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
     await rename(pending,output);
   }
-  console.log('Fertig: '+output);
-  console.log('Mixamo-Animationen und Motion Repair können bei Bedarf mit eigenen Clips folgen.');
+  console.log('Complete: '+output);
+  console.log('Add your own clips to use Mixamo animation and Motion Repair.');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [name,ref,mode] = process.argv.slice(2);
-  if (!name || !ref) throw new Error('Bitte lade zuerst eine Referenz.');
+  if (!name || !ref) throw new Error('Load a reference image first.');
   generate(name,resolve(ref),mode==='--plan').catch(error => {
     console.error(error.message);
     process.exitCode = 1;

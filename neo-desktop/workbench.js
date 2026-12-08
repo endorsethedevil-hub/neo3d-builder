@@ -27,7 +27,7 @@ function selectDock(name) {
   if (!provider) return;
   const conversation = conversations.get(name);
   chat.setAttribute('aria-label',provider.label+'-Chat');
-  input.placeholder = provider.label+' zum Modell oder zum Workflow fragen';
+  input.placeholder = provider.label+' about the model or workflow';
   input.value = conversation.draft;
   renderConversation(conversation);
 }
@@ -94,7 +94,7 @@ function markProcessStage(index,state) {
   const tab = processTabs[index];
   if (!tab.dataset.stageLabel) tab.dataset.stageLabel = tab.textContent.trim();
   tab.dataset.processState = state;
-  const labels = { running:'läuft', done:'abgeschlossen', error:'fehlgeschlagen' };
+  const labels = { running:'running', done:'complete', error:'failed' };
   tab.setAttribute('aria-label',tab.dataset.stageLabel+' '+labels[state]);
 }
 
@@ -122,7 +122,7 @@ window.addEventListener('neo-process-log',({detail}) => {
 function openProcess() {
   window.switchTab('s0');
   if (!reference) {
-    referenceStatus.textContent = 'Wähle zuerst ein Referenzbild aus.';
+    referenceStatus.textContent = 'Choose a reference image first.';
   } else if (!processing && !processConfirm.open) {
     processConfirm.returnValue = 'cancel';
     processConfirm.showModal();
@@ -163,14 +163,14 @@ function showReference(ref) {
   referencePreview.hidden = !ref;
   if (!ref) {
     referencePreview.removeAttribute('src');
-    referenceStatus.textContent = 'PNG, JPEG oder WebP · bis 20 MB';
-    chat.querySelector('[data-reference-picker]').title = 'Referenzbild hinzufügen';
+    referenceStatus.textContent = 'PNG, JPEG or WebP up to 20 MB';
+    chat.querySelector('[data-reference-picker]').title = 'Attach Reference Image';
     return;
   }
   referencePreview.src = ref.url;
   referencePreview.hidden = false;
   referenceStatus.textContent = ref.name;
-  chat.querySelector('[data-reference-picker]').title = 'Aktive Referenz: ' + ref.name;
+  chat.querySelector('[data-reference-picker]').title = 'Active reference: ' + ref.name;
 }
 
 function applyProjectFields(active) {
@@ -193,10 +193,10 @@ function applyProjectFields(active) {
 
 async function updateProject(data,changed) {
   project = data.project;
-  projectSelect.replaceChildren(new Option('Projekt auswählen',''),
+  projectSelect.replaceChildren(new Option('Select a project',''),
     ...data.projects.map(name=>new Option(name,name)));
   if (project) projectSelect.value = project.name;
-  projectStatus.textContent = project?.folder ?? 'Lege einen Projektordner an, um loszulegen.';
+  projectStatus.textContent = project?.folder ?? 'Create a project folder to get started.';
   for (const button of referenceButtons) button.disabled = !project;
   applyProjectFields(project);
   const name = project?.name;
@@ -242,7 +242,7 @@ referenceFile.addEventListener('change', async () => {
   referenceFile.value = '';
   for (const button of referenceButtons) button.disabled = true;
   window.switchTab('s0');
-  referenceStatus.textContent = 'Speichere Referenz …';
+  referenceStatus.textContent = 'Saving reference…';
   try {
     const query = new URLSearchParams({name:file.name,project:name});
     const response = await fetch(referenceEndpoint+'?'+query, { method:'POST', body:file });
@@ -271,7 +271,7 @@ for (const button of formats) button.addEventListener('click', async () => {
   const model = window.neoModel;
   exporting = true;
   updateExportButtons();
-  exportStatus.textContent = 'Export wird erstellt …';
+  exportStatus.textContent = 'Preparing export…';
   try {
     const format = button.dataset.format;
     const params = new URLSearchParams({ format });
@@ -312,7 +312,7 @@ function renderConversation(conversation) {
   }));
   log.scrollTop = log.scrollHeight;
   submit.disabled = conversation.busy;
-  status.textContent = conversation.busy ? 'Antwort wird geladen …' : '';
+  status.textContent = conversation.busy ? 'Waiting for a reply…' : '';
 }
 input.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -334,7 +334,7 @@ form.addEventListener('submit', async event => {
   conversation.busy = true;
   conversation.draft = '';
   input.value = '';
-  conversation.messages.push({role:'Du',text:question});
+  conversation.messages.push({role:'You',text:question});
   renderConversation(conversation);
   try {
     const response = await fetch('/api/neo-chat', {
@@ -346,7 +346,7 @@ form.addEventListener('submit', async event => {
     conversation.messages.push({role:active.label,text:data.answer});
     conversation.history.push({question,answer:data.answer});
   } catch (error) {
-    conversation.messages.push({role:'Fehler',text:error.message});
+    conversation.messages.push({role:'Error',text:error.message});
     if (selected === active.id && !input.value) input.value = question;
     else if (!conversation.draft) conversation.draft = question;
   } finally {

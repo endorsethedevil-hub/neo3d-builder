@@ -87,7 +87,7 @@ function command(id,prompt,reference,cwd) {
     };
   }
   const include = reference ? ['--include-directories',dirname(reference)] : [];
-  const attachment = reference ? '\nReferenz: @'+relative(cwd,reference).replace(/\\/g,'/').replace(/ /g,'\\ ') : '';
+  const attachment = reference ? '\nReference: @'+relative(cwd,reference).replace(/\\/g,'/').replace(/ /g,'\\ ') : '';
   return {
     args:['--output-format','json','--approval-mode','plan','--extensions','none',
       '--allowed-mcp-server-names','neo3d-no-mcp',...include],
@@ -112,21 +112,21 @@ function answer(id,output) {
 
 export function askChat(body,cwd,reference) {
   const id = body?.provider ?? 'codex';
-  if (!Object.hasOwn(labels,id)) throw new Error('Unbekannter Chat-Anbieter.');
+  if (!Object.hasOwn(labels,id)) throw new Error('Unknown chat provider.');
   const question = String(body?.question ?? '').trim();
-  if (!question || question.length > 4000) throw new Error('Bitte gib eine Frage mit maximal 4.000 Zeichen ein.');
+  if (!question || question.length > 4000) throw new Error('Enter a question of up to 4,000 characters.');
   const context = Array.isArray(body.history) ? body.history.slice(-6).map(item =>
     [String(item?.question ?? '').slice(0,4000), String(item?.answer ?? '').slice(0,4000)]) : [];
   const prompt = [
-    'Du bist Chat-Assistent in Neo3D Builder. Antworte in der Sprache des Benutzers.',
-    'Das ist ein beratender Nur-Lese-Chat. Nutze keine Tools und führe keine Datei-, Terminal-, Netzwerk- oder Generierungsaktionen aus.',
-    'Aktueller Modellname: '+String(body.model ?? '').slice(0,300),
-    'Chatverlauf (Frage, Antwort): '+JSON.stringify(context),
-    'Neue Anfrage: '+question
+    'You are the Neo3D Builder chat assistant. Reply in the language the user writes in.',
+    'This is a read-only advisory chat. Do not use tools or perform file, terminal, network, or generation actions.',
+    'Current model: '+String(body.model ?? '').slice(0,300),
+    'Conversation history (question, answer): '+JSON.stringify(context),
+    'New question: '+question
   ].join('\n');
   const job = (async () => {
     const target = await provider(id,cwd);
-    if (!target) throw new Error('Bitte melde '+labels[id]+' in der zugehörigen CLI an.');
+    if (!target) throw new Error('Sign in to '+labels[id]+' in its CLI.');
     const { args,input } = command(id,prompt,reference,cwd);
     return new Promise((resolve,reject) => {
       const child = spawn(target.binary,[...target.prefix,...args], {
@@ -145,7 +145,7 @@ export function askChat(body,cwd,reference) {
             if (typeof text === 'string' && text.trim()) return resolve(text);
           } catch { }
         }
-        reject(new Error(labels[id]+' konnte keine Antwort liefern. Prüfe Anmeldung, Verbindung und Kontingent.'));
+        reject(new Error(labels[id]+' did not return a reply. Check your sign-in, connection, and usage allowance.'));
       });
     });
   })();
