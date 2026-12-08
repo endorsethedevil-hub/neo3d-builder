@@ -474,6 +474,9 @@ window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
 
 const skinButton = document.getElementById('neo-skin-run');
 const skinStatus = document.getElementById('neo-skin-status');
+const skinInstall = document.getElementById('neo-skin-install');
+const skinInstallStatus = document.getElementById('neo-skin-install-status');
+const skinInstallProgress = document.getElementById('neo-skin-install-progress');
 let skinReady = false;
 let skinRunning = false;
 let skinResult = '';
@@ -483,15 +486,38 @@ function updateSkinControls() {
   const hasModel = project && url.startsWith('/files/projects/'+encodeURIComponent(project.id)+'/');
   skinButton.disabled = !skinReady || skinRunning || !hasModel;
   skinStatus.textContent = skinRunning ? 'Recalculating skin weights locally…' :
-    skinResult || (!skinReady ? 'Local SkinTokens and CUDA setup required.' :
+    skinResult || (!skinReady ? 'Install SkinTokens in Settings.' :
       hasModel ? 'Uses the displayed model and saves a separate GLB in this project.' :
       'Load a rigged GLB from the active S0 project.');
 }
 
-fetch('/api/neo-skintokens').then(response => response.json()).then(({ready}) => {
-  skinReady = Boolean(ready);
+let skinSetupPoll;
+async function updateSkinSetup(install = false) {
+  clearTimeout(skinSetupPoll);
+  if (install) skinInstall.disabled = true;
+  try {
+    const response = await fetch('/api/neo-skintokens'+(install ? '/setup' : ''),{method:install ? 'POST' : 'GET'});
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error);
+    skinReady = Boolean(state.ready);
+    skinInstall.disabled = skinReady || state.installing;
+    skinInstall.textContent = skinReady ? 'SkinTokens Installed' : state.error ? 'Retry Setup' : 'Install SkinTokens';
+    skinInstallStatus.textContent = state.message || (skinReady ? 'Ready for S3 Skin Weights.' : 'Requires an NVIDIA GPU with CUDA.');
+    skinInstallProgress.hidden = !state.installing;
+    if (Number.isFinite(state.percent)) {
+      skinInstallProgress.value = state.percent;
+      skinInstallStatus.textContent += ' '+state.percent+'%';
+    } else skinInstallProgress.removeAttribute('value');
+    if (state.installing) skinSetupPoll = setTimeout(updateSkinSetup,2000);
+  } catch (error) {
+    skinInstall.disabled = skinReady;
+    skinInstallStatus.textContent = error.message;
+    skinInstallProgress.hidden = true;
+  }
   updateSkinControls();
-}).catch(updateSkinControls);
+}
+skinInstall.addEventListener('click',() => updateSkinSetup(true));
+void updateSkinSetup();
 window.addEventListener('neo-model-loaded', updateSkinControls);
 
 skinButton.addEventListener('click', async () => {

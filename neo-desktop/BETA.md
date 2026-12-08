@@ -14,7 +14,9 @@ The local Carnage test used the existing rig as conditioning and produced weight
 
 Select the refined rigged character from the active S0 project and use **Recalculate with SkinTokens**. The app writes a separate GLB to the project's `output` folder, adds it to the viewport selector and pre-fills the S4 input. It copies the original GLB data and replaces only the skin attributes. This works with the optimized GLB and preserves compression, materials, textures, animation clips and morph targets. Compare each candidate against the source in the same Mixamo poses before adopting the weights.
 
-Use the [SkinTokens source](https://github.com/VAST-AI-Research/SkinTokens) at revision `273b691`. Set up its Python 3.11 virtual environment and CUDA-enabled PyTorch, install its dependencies with `transformers>=4.57,<5` and `scipy>=1.13,<1.17`, then run its checkpoint download. The app uses PyTorch SDPA on Windows and needs no separate FlashAttention installation or SkinTokens web server. The expected local directory is `data/skintokens/SkinTokens` under the beta installation. `N30_SKINTOKENS_HOME` can point to a compatible installation.
+In **Settings → SkinTokens**, select **Install SkinTokens** once. NeoBuilder downloads the pinned source, creates a Python 3.11 environment with CUDA-enabled PyTorch, verifies the model checkpoints, and enables **Recalculate with SkinTokens** in S3. The first setup needs an NVIDIA GPU and several GB of downloads. Interrupted model downloads resume from the completed parts. The installation log is `data/skintokens/install.log` under the beta installation.
+
+The managed environment lives under `data/skintokens/managed`. An existing compatible environment at `data/skintokens/SkinTokens` or `N30_SKINTOKENS_HOME` can also be used. The app uses PyTorch SDPA on Windows and runs SkinTokens locally without an additional server.
 
 ## Facial morph targets
 

@@ -1,6 +1,6 @@
 import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {access, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
+import {access, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile} from 'node:fs/promises';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
@@ -11,23 +11,28 @@ import {MeshoptDecoder} from 'meshoptimizer';
 import {REPO_ROOT} from '../lib/config.mjs';
 import {activeProject, contained, projectFile, projectId, projectUrl} from './projects.mjs';
 import {readGlb, writeGlb} from './export-glb.mjs';
+import {checkpoint, pythonFile, receipt, setupStatus, skinSetupHome, startSetup, vae} from './skintokens-setup.mjs';
 
 const execute = promisify(execFile);
-const checkpoint = 'experiments/articulation_xl_quantization_256_token_4/grpo_1400.ckpt';
-const vae = 'experiments/skin_vae_2_10_32768/last.ckpt';
-const pythonFile = '.venv/Scripts/python.exe';
 export const skinJobs = new Set();
 
 async function installation() {
-  const homes = process.env.N30_SKINTOKENS_HOME ? [process.env.N30_SKINTOKENS_HOME] : [
+  const homes = [
+    process.env.N30_SKINTOKENS_HOME,
+    skinSetupHome,
     resolve(REPO_ROOT,'../data/skintokens/SkinTokens'),
     resolve(REPO_ROOT,'../data/carnage-rig-test/SkinTokens')
-  ];
+  ].filter(Boolean);
   for (const home of homes) {
     try {
-      await Promise.all(['demo.py', pythonFile, checkpoint, vae, 'models/Qwen3-0.6B/config.json']
-        .map(file => access(join(home,file))));
-      return home;
+      if (home === skinSetupHome) await access(join(home,receipt));
+      const required = await Promise.all(['demo.py', pythonFile, checkpoint, vae, 'models/Qwen3-0.6B/config.json']
+        .map(file => stat(join(home,file))));
+      if (!required.every(file => file.isFile() && file.size > 0) ||
+          required[2].size !== 1131603979 || required[3].size !== 487311745) continue;
+      const modules = await Promise.all(['torch','bpy','scipy','transformers']
+        .map(name => stat(join(home,'.venv','Lib','site-packages',name))));
+      if (modules.every(directory => directory.isDirectory())) return home;
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
@@ -36,7 +41,12 @@ async function installation() {
 }
 
 export async function skinStatus() {
-  return {ready: Boolean(await installation()), running: Boolean(skinJobs.size)};
+  return {ready: Boolean(await installation()), running: Boolean(skinJobs.size), ...setupStatus()};
+}
+
+export async function installSkinTokens() {
+  if (!await installation()) startSetup();
+  return skinStatus();
 }
 
 async function prepare(model, gltf, scratch) {

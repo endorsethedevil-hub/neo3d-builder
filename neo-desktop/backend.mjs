@@ -51,8 +51,18 @@ const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const animationModule = new URL('./animation.mjs', import.meta.url).href;
 const skinModule = new URL('./skintokens.mjs', import.meta.url).href;
+const skinSetupModule = new URL('./skintokens-setup.mjs', import.meta.url).href;
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
+const settingsBoundary = String.raw`</section>(\s*<!-- Tab 1: Stage 1 Concept \(Any Agent\) -->)`;
+const skinSettings = `
+      <div class="card">
+        <div class="card-title">SkinTokens</div>
+        <p class="muted">Installs the local CUDA environment and model weights. Allow several GB of downloads.</p>
+        <button id="neo-skin-install" class="btn" disabled>Install SkinTokens</button>
+        <p id="neo-skin-install-status" class="muted" role="status">Checking installation…</p>
+        <progress id="neo-skin-install-progress" max="100" aria-label="SkinTokens download progress" hidden></progress>
+      </div>`;
 const refineBoundary = String.raw`(<button class="btn primary" onclick="runStage3\(\)"[^>]*>[^<]+<\/button>\s*<\/div>)`;
 const refineTools = `
       <div class="card">
@@ -195,7 +205,8 @@ registerHooks({
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
 import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(animationModule)};
-import { skinStatus, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
+import { skinStatus, installSkinTokens, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
+import { setupJobs } from ${JSON.stringify(skinSetupModule)};
 import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
@@ -242,6 +253,7 @@ const server = createServer(async (req, res) => {`);
       .replace(${JSON.stringify(originalDoctorTab)}, ${JSON.stringify(settingsTab+referenceTab)})
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
+      .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings)} + '</section>$1')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace(new RegExp(${JSON.stringify(refineBoundary)}), '$1' + ${JSON.stringify(refineTools)})
       .replace('+ Open GLB', 'Import GLB')
@@ -344,6 +356,12 @@ const server = createServer(async (req, res) => {`);
       }
     }
 
+    if (pathname === '/api/neo-skintokens/setup' && req.method === 'POST') {
+      if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
+      try { return sendJson(res,202,await installSkinTokens()); }
+      catch(error) { return sendJson(res,400,{error:error.message}); }
+    }
+
     if (pathname === '/api/neo-skintokens') {
       try {
         if (req.method === 'GET') return sendJson(res,200,await skinStatus());
@@ -407,7 +425,7 @@ process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
   const active = [...jobs.values()].filter(job => job.status === 'running');
-  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
+  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...setupJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
     server.close(() => process.disconnect());
     server.closeAllConnections();
   });
