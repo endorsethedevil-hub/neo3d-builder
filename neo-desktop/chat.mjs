@@ -2,14 +2,14 @@ import { execFile, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
+import { resolveGeminiEntry } from '../lib/config.mjs';
 
 export const chatJobs = new Set();
 
 const labels = { codex:'Codex', claude:'Claude', gemini:'Gemini' };
 const npmEntries = {
   codex:['@openai','codex','bin','codex.js'],
-  claude:['@anthropic-ai','claude-code','cli.js'],
-  gemini:['@google','gemini-cli','bundle','gemini.js']
+  claude:['@anthropic-ai','claude-code','cli.js']
 };
 const where = join(process.env.SystemRoot,'System32','where.exe');
 const credentials = /^(OPENAI_API_KEY|AZURE_OPENAI_API_KEY|CODEX_API_KEY|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|CLAUDE_CODE_USE_BEDROCK|CLAUDE_CODE_USE_VERTEX|CLAUDE_CODE_USE_FOUNDRY|GEMINI_API_KEY|GOOGLE_API_KEY|GOOGLE_APPLICATION_CREDENTIALS|GOOGLE_GENAI_USE_VERTEXAI)$/i;
@@ -26,10 +26,14 @@ function config(path) {
 }
 
 async function locate(id,env,cwd) {
+  if (id === 'gemini') {
+    const script = resolveGeminiEntry();
+    if (script) return { binary:process.execPath, prefix:[script] };
+  }
   const { stdout } = await check(where,[id],env,cwd);
   for (const file of stdout.trim().split(/\r?\n/)) {
     if (/\.exe$/i.test(file) && existsSync(file)) return { binary:file, prefix:[] };
-    if (!/\.cmd$/i.test(file)) continue;
+    if (!/\.cmd$/i.test(file) || !npmEntries[id]) continue;
     const script = join(dirname(file),'node_modules',...npmEntries[id]);
     if (existsSync(script)) return { binary:process.execPath, prefix:[script] };
   }
@@ -126,6 +130,9 @@ export function askChat(body,cwd,reference) {
   ].join('\n');
   const job = (async () => {
     const target = await provider(id,cwd);
+    if (!target && id === 'gemini') {
+      throw new Error('Gemini CLI requires a supported organization login. Personal Google accounts use Antigravity CLI.');
+    }
     if (!target) throw new Error('Sign in to '+labels[id]+' in its CLI.');
     const { args,input } = command(id,prompt,reference,cwd);
     return new Promise((resolve,reject) => {

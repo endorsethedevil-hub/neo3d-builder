@@ -33,6 +33,6 @@ The workspace opens S0 while the job checks its prerequisites and advances throu
 
 Global pipeline overrides are read from `pipeline/pipeline.config.json`. Desktop state is stored in `data`. To set a legacy workspace GLB as the startup model when no project is selected, write `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. Tripo generation requires deliberate execution.
 
-The chat dock shows a tab for each available CLI login: Codex with ChatGPT, Claude Code with Claude, and Gemini CLI with cached Google sign-in. Account changes are detected when the window regains focus and during periodic checks. Conversations stay separate by provider. **Log** remains available even without a chat login.
+The chat dock shows a tab for each available supported CLI login. Gemini CLI requires an eligible organization account for Google sign-in. Google moved personal accounts to [Antigravity CLI](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/). Settings reports the CLI version separately from chat availability. Account changes are detected when the window regains focus and during periodic checks. Conversations stay separate by provider. **Log** remains available even without a chat login.
 
 Studio binds to localhost and protects its routes with a per-session token. The desktop launcher includes the upstream MIT license by inheritance. The upstream sample character retains its separate terms under `examples/sample-character/LICENSE.md`.
