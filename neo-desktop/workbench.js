@@ -4,22 +4,73 @@ if (topbar && tabs) topbar.prepend(tabs);
 
 const logs = document.getElementById('console-body');
 const chat = document.getElementById('neo-chat');
-const buttons = document.querySelectorAll('[data-dock]');
-let history = [];
-let busy = false;
+const dockTabs = document.querySelector('.neo-dock-tabs');
+const form = chat.querySelector('form');
+const input = form.querySelector('textarea');
+const submit = form.querySelector('button[type="submit"]');
+const status = chat.querySelector('[role="status"]');
+const conversations = new Map();
+let providers = [];
+let selected = 'jobs';
+let checkedProviders = false;
+let checkingProviders = false;
 let reference = null;
 
 function selectDock(name) {
-  chat.hidden = name !== 'chat';
+  const previous = conversations.get(selected);
+  if (previous) previous.draft = input.value;
+  selected = name;
+  chat.hidden = name === 'jobs';
   logs.hidden = name !== 'jobs';
-  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.dock === name));
+  for (const button of dockTabs.querySelectorAll('[data-dock]')) button.setAttribute('aria-pressed', String(button.dataset.dock === name));
+  const provider = providers.find(item => item.id === name);
+  if (!provider) return;
+  const conversation = conversations.get(name);
+  chat.setAttribute('aria-label',provider.label+'-Chat');
+  input.placeholder = provider.label+' zum Modell oder zum Workflow fragen';
+  input.value = conversation.draft;
+  renderConversation(conversation);
 }
-for (const button of buttons) button.addEventListener('click', () => selectDock(button.dataset.dock));
+dockTabs.addEventListener('click',event => {
+  const button = event.target.closest('[data-dock]');
+  if (button) selectDock(button.dataset.dock);
+});
+
+async function refreshProviders() {
+  if (checkingProviders) return;
+  checkingProviders = true;
+  try {
+    const response = await fetch('/api/neo-chat/providers');
+    if (!response.ok) return;
+    const next = await response.json();
+    if (JSON.stringify(next) === JSON.stringify(providers) && checkedProviders) return;
+    providers = next;
+    const jobs = dockTabs.querySelector('[data-dock="jobs"]');
+    for (const button of dockTabs.querySelectorAll('[data-dock]:not([data-dock="jobs"])')) button.remove();
+    for (const {id,label} of providers) {
+      if (!conversations.has(id)) conversations.set(id,{ history:[], messages:[], draft:'', busy:false });
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pill-btn';
+      button.dataset.dock = id;
+      button.textContent = label;
+      dockTabs.insertBefore(button,jobs);
+    }
+    if (!checkedProviders && providers[0]) selectDock(providers[0].id);
+    else if (selected !== 'jobs' && !providers.some(item => item.id === selected)) selectDock('jobs');
+    else selectDock(selected);
+    checkedProviders = true;
+  } catch { }
+  finally { checkingProviders = false; }
+}
 const stop = document.getElementById('btn-stop');
 new MutationObserver(() => {
   if (stop.style.display !== 'none') selectDock('jobs');
 }).observe(stop, { attributes: true, attributeFilter: ['style'] });
-selectDock('chat');
+selectDock('jobs');
+void refreshProviders();
+window.addEventListener('focus',refreshProviders);
+setInterval(refreshProviders,30000);
 
 const referenceFile = document.getElementById('neo-reference-file');
 const referencePreview = document.getElementById('neo-reference-preview');
@@ -107,19 +158,19 @@ for (const button of formats) button.addEventListener('click', async () => {
   }
 });
 
-function append(role, text) {
+function renderConversation(conversation) {
   const log = document.getElementById('neo-chat-log');
-  const message = document.createElement('p');
-  const label = document.createElement('strong');
-  label.textContent = role;
-  message.append(label, document.createTextNode(text));
-  log.append(message);
+  log.replaceChildren(...conversation.messages.map(({role,text}) => {
+    const message = document.createElement('p');
+    const label = document.createElement('strong');
+    label.textContent = role;
+    message.append(label, document.createTextNode(text));
+    return message;
+  }));
   log.scrollTop = log.scrollHeight;
+  submit.disabled = conversation.busy;
+  status.textContent = conversation.busy ? 'Antwort wird geladen …' : '';
 }
-const form = chat.querySelector('form');
-const input = form.querySelector('textarea');
-const submit = form.querySelector('button');
-const status = chat.querySelector('[role="status"]');
 input.addEventListener('keydown', event => {
   if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
     event.preventDefault();
@@ -128,30 +179,33 @@ input.addEventListener('keydown', event => {
 });
 form.addEventListener('submit', async event => {
   event.preventDefault();
+  const active = providers.find(provider => provider.id === selected);
+  const conversation = conversations.get(selected);
   const question = input.value.trim();
-  if (busy || !question) return;
-  busy = true;
-  submit.disabled = true;
+  if (!active || conversation.busy || !question) return;
+  conversation.busy = true;
+  conversation.draft = '';
   input.value = '';
-  status.textContent = 'Codex arbeitet …';
-  append('Du', question);
+  conversation.messages.push({role:'Du',text:question});
+  renderConversation(conversation);
   try {
     const response = await fetch('/api/neo-chat', {
       method:'POST', headers:{ 'Content-Type':'application/json' },
-      body:JSON.stringify({ question, history:history.slice(-6), model:document.getElementById('st-name')?.textContent, reference:Boolean(reference) })
+      body:JSON.stringify({ provider:active.id, question, history:conversation.history.slice(-6), model:document.getElementById('st-name')?.textContent, reference:Boolean(reference) })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
-    append('Codex', data.answer);
-    history.push({ question, answer:data.answer });
-    status.textContent = '';
+    conversation.messages.push({role:active.label,text:data.answer});
+    conversation.history.push({question,answer:data.answer});
   } catch (error) {
-    append('Fehler', error.message);
-    input.value = question;
-    status.textContent = '';
+    conversation.messages.push({role:'Fehler',text:error.message});
+    if (selected === active.id && !input.value) input.value = question;
+    else if (!conversation.draft) conversation.draft = question;
   } finally {
-    busy = false;
-    submit.disabled = false;
-    input.focus();
+    conversation.busy = false;
+    if (selected === active.id) {
+      renderConversation(conversation);
+      input.focus();
+    }
   }
 });

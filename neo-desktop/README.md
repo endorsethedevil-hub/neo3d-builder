@@ -19,4 +19,6 @@ Use **Export** in the viewport toolbar to save the model currently displayed as 
 
 Keep project files in `pipeline/workspace` and pipeline overrides in `pipeline/pipeline.config.json`. Desktop state is stored in `data`. You can set a startup GLB by writing `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. The app uses your existing ChatGPT sign-in for the read-only Codex chat. Tripo generation stays in the pipeline panel and requires deliberate execution there.
 
+The chat dock shows a tab for each available CLI login: Codex with ChatGPT, Claude Code with Claude, and Gemini CLI with cached Google sign-in. Account changes are detected when the window regains focus and during periodic checks. Conversations stay separate by provider. **Protokoll** remains available even without a chat login.
+
 Studio binds to localhost and protects its routes with a per-session token. The desktop launcher includes the upstream MIT license by inheritance. The upstream sample character retains its separate terms under `examples/sample-character/LICENSE.md`.

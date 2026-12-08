@@ -37,12 +37,12 @@ const exportMenu = `<details class="neo-export">
     <span id="neo-export-status" role="status"></span>
   </div>
 </details>`;
-const dockTabs = '<div class="neo-dock-tabs" aria-label="Unterer Arbeitsbereich"><button type="button" class="pill-btn" data-dock="chat">Codex</button><button type="button" class="pill-btn" data-dock="jobs">Protokoll</button></div>';
-const dock = `<section class="neo-chat" id="neo-chat" aria-label="Codex-Chat">
+const dockTabs = '<div class="neo-dock-tabs" aria-label="Unterer Arbeitsbereich"><button type="button" class="pill-btn" data-dock="jobs">Protokoll</button></div>';
+const dock = `<section class="neo-chat" id="neo-chat" aria-label="Chat" hidden>
   <div class="neo-chat-log" id="neo-chat-log" role="log" aria-live="polite"></div>
   <form><button class="btn" type="button" data-reference-picker aria-label="Referenzbild hinzufügen" title="Referenzbild hinzufügen">+</button>
   <input id="neo-reference-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
-  <textarea rows="2" maxlength="4000" aria-label="Nachricht an Codex" placeholder="Codex zum Modell oder zum Workflow fragen"></textarea>
+  <textarea rows="2" maxlength="4000" aria-label="Chat-Nachricht" placeholder="Zum Modell oder zum Workflow fragen"></textarea>
   <span role="status"></span><button class="btn primary" type="submit">Senden</button></form>
 </section>`;
 const startupLoad = `
@@ -76,7 +76,7 @@ registerHooks({
 
     replace("const PORT = Number(opt.port) || 4173;", "const PORT = 0;");
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
-import { askCodex, chatJobs } from ${JSON.stringify(chatModule)};
+import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
     replace("        : 'auto';", `        : ${JSON.stringify(tripoRunner)};`);
     replace("  res.end(readFileSync(fullPath));", `  if (fullPath === UI_HTML) {
@@ -117,12 +117,16 @@ import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
       }
     }
 
+    if (req.method === 'GET' && pathname === '/api/neo-chat/providers') {
+      return sendJson(res, 200, await chatProviders(resolve(REPO_ROOT, '../data')));
+    }
+
     if (req.method === 'POST' && pathname === '/api/neo-chat') {
       if (closing) return sendJson(res, 503, { error: 'Neo3D Builder wird beendet.' });
       try {
         const body = JSON.parse(await readBody(req));
         const ref = body.reference ? await activeReference() : null;
-        const answer = await askCodex(body, resolve(REPO_ROOT, '../data'), ref?.file);
+        const answer = await askChat(body, resolve(REPO_ROOT, '../data'), ref?.file);
         return sendJson(res, 200, { answer });
       } catch (error) {
         return sendJson(res, 400, { error: error.message });
