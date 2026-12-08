@@ -1,4 +1,4 @@
-# N30BUILD3R (NeoBuilder)
+# N30BUILD3R V1 (NeoBuilder)
 
 The Windows application wraps the original charpipe pipeline. It opens a workspace with a central 3D viewport, a right-hand command panel, a timeline, and a dock for Codex and job output.
 

@@ -8,6 +8,7 @@ const tripoRunner = 'codex';
 const preferences = resolve('../data/viewer.json');
 const startupModel = existsSync(preferences) ? JSON.parse(readFileSync(preferences, 'utf8')).startupModel : '';
 const theme = readFileSync(new URL('./workbench.css', import.meta.url), 'utf8');
+const { title } = JSON.parse(readFileSync(new URL('./version.json', import.meta.url), 'utf8'));
 const workbench = readFileSync(new URL('./workbench.js', import.meta.url), 'utf8');
 const viewportModule = fileURLToPath(new URL('./viewport-display.mjs', import.meta.url));
 const oldWireButton = '<button id="btn-wire" class="vp-btn" onclick="toggleWireframe()">Wireframe</button>';
@@ -210,7 +211,7 @@ const server = createServer(async (req, res) => {`);
     return res.end(markup
       .replace('<option value="auto" selected>', '<option value="auto">')
       .replace('<option value="${tripoRunner}">', '<option value="${tripoRunner}" selected>')
-      .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>N30BUILD3R</title>')
+      .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', ${JSON.stringify('<title>' + title + '</title>')})
       .replace("let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';", "let lang = 'en';")
       .replace('</head>', '<style>' + ${JSON.stringify(theme)} + '</style></head>')
       .replace(${JSON.stringify(oldWireButton)}, ${JSON.stringify(viewportButtons)})

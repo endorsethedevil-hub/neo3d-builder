@@ -3,6 +3,7 @@ const { spawn, fork, execFileSync } = require('node:child_process');
 const { mkdirSync, appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, renameSync, rmSync } = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
+const { title } = require('./version.json');
 
 const root = path.resolve(__dirname, '../..');
 const repo = path.join(root, 'pipeline');
@@ -169,7 +170,7 @@ async function start() {
     item.setSaveDialogOptions({ defaultPath:path.join(exports,path.basename(item.getFilename())) });
   });
   window = new BrowserWindow({
-    title: 'N30BUILD3R', icon, width: 1440, height: 900, minWidth: 850, minHeight: 540,
+    title, icon, width: 1440, height: 900, minWidth: 850, minHeight: 540,
     backgroundColor: '#1b1e21', show: false, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
