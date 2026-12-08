@@ -35,6 +35,8 @@
 .vp-telemetry > div:first-child { min-width:0; max-width:55%; }
 #st-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .vp-anim-bar { bottom: 46px; right:6px; border-radius:2px; background:#2b3034; }
+.neo-viewport-info { position:absolute; bottom:48px; left:8px; padding:4px 7px; color:var(--muted);
+  font-size:11px; background:#292d31; border:1px solid var(--border); pointer-events:none; }
 #neo-timeline { width:clamp(70px,12vw,180px); accent-color:var(--accent); }
 .console { grid-area: 3 / 1 / 4 / 2; background:#202326; }
 .console-head { padding: 3px 8px; gap: 6px; }

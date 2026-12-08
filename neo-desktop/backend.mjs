@@ -8,6 +8,14 @@ const preferences = resolve('../data/viewer.json');
 const startupModel = existsSync(preferences) ? JSON.parse(readFileSync(preferences, 'utf8')).startupModel : '';
 const theme = readFileSync(new URL('./workbench.css', import.meta.url), 'utf8');
 const workbench = readFileSync(new URL('./workbench.js', import.meta.url), 'utf8');
+const viewportModule = fileURLToPath(new URL('./viewport-display.mjs', import.meta.url));
+const oldWireButton = '<button id="btn-wire" class="vp-btn" onclick="toggleWireframe()">Wireframe</button>';
+const viewportButtons = `<button id="btn-shaded" class="vp-btn on" aria-pressed="true" title="Show the model’s surface materials">Shaded</button>
+        <button id="btn-normal-map" class="vp-btn on" aria-pressed="true" title="Apply the model’s normal maps to lighting">Normal Map</button>
+        <button id="btn-wire" class="vp-btn" aria-pressed="false" title="Overlay visible mesh edges on the surface">Wireframe</button>`;
+const oldWireSetup = 'const wireMat = new THREE.MeshBasicMaterial({ color: 0x3fb950, wireframe: true, transparent: true, opacity: 0.45 });';
+const oldWireOverlays = String.raw`  for \(const obj of meshes\) \{[\s\S]*?\r?\n  \}\r?\n`;
+const oldWireToggle = String.raw`window\.toggleWireframe = \(\) => \{[\s\S]*?\r?\n\};\r?\n`;
 const timeline = `const neoTimeline = document.getElementById('neo-timeline');
 neoTimeline.addEventListener('input', () => {
   if (!activeAction && activeClips.length) window.playSelectedClip();
@@ -141,6 +149,10 @@ import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
 }
 const server = createServer(async (req, res) => {`);
     replace("return sendJson(res, 200, scanAssets());", "return sendJson(res, 200, await allAssets());");
+    replace("    if (req.method === 'GET' && pathname.startsWith('/files/')) {", `    if (req.method === 'GET' && pathname === '/neo/viewport-display.mjs') {
+      return serveStaticFile(res,${JSON.stringify(viewportModule)});
+    }
+    if (req.method === 'GET' && pathname.startsWith('/files/')) {`);
     replace("    if (req.method === 'GET' && pathname.startsWith('/files/')) {", `    if (req.method === 'GET' && pathname.startsWith('/files/projects/')) {
       const id = decodeURIComponent(pathname.slice('/files/'.length));
       const item = /\\.(glb|png|jpe?g|webp)$/i.test(id) ? await projectFile(id) : null;
@@ -160,6 +172,16 @@ const server = createServer(async (req, res) => {`);
       .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>Neo3D Builder</title>')
       .replace("let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';", "let lang = 'en';")
       .replace('</head>', '<style>' + ${JSON.stringify(theme)} + '</style></head>')
+      .replace(${JSON.stringify(oldWireButton)}, ${JSON.stringify(viewportButtons)})
+      .replace('<div class="vp-telemetry">', '<div id="neo-normal-status" class="neo-viewport-info" role="status" hidden>No normal map in this model</div><div class="vp-telemetry">')
+      .replace("import * as THREE from 'three';", "import * as THREE from 'three'; import { createViewportDisplay } from '/neo/viewport-display.mjs';")
+      .replace(${JSON.stringify(oldWireSetup)}, 'const viewportDisplay = createViewportDisplay();')
+      .replace('let showWire = false;', '')
+      .replace('let wireGroup = new THREE.Group();', '')
+      .replace('scene.add(wireGroup, socketGroup);', 'scene.add(socketGroup);')
+      .replace('wireGroup.clear();', 'viewportDisplay.clear();')
+      .replace(new RegExp(${JSON.stringify(oldWireOverlays)}), ${JSON.stringify('  viewportDisplay.track(meshes);\n')})
+      .replace(new RegExp(${JSON.stringify(oldWireToggle)}), '')
       .replace('<aside class="sidebar">', '<aside class="sidebar"><div class="command-title">Command Panel</div>')
       .replace(${JSON.stringify(originalDoctorTab)}, ${JSON.stringify(settingsTab+referenceTab)})
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
