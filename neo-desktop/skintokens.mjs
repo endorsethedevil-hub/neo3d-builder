@@ -10,6 +10,7 @@ import {dequantize} from '@gltf-transform/functions';
 import {MeshoptDecoder} from 'meshoptimizer';
 import {REPO_ROOT} from '../lib/config.mjs';
 import {activeProject, contained, projectFile, projectId, projectUrl} from './projects.mjs';
+import {bakeFaceForge} from './faceforge.mjs';
 import {readGlb, writeGlb} from './export-glb.mjs';
 import {checkpoint, pythonFile, receipt, setupStatus, skinSetupHome, startSetup, vae} from './skintokens-setup.mjs';
 
@@ -92,6 +93,10 @@ async function prepare(model, gltf, scratch) {
   if (!tasks.length || root.listSkins().length !== 1) {
     throw new Error('Choose a GLB with one existing character armature.');
   }
+  for (const mesh of root.listMeshes()) {
+    for (const primitive of mesh.listPrimitives()) primitive.listTargets().forEach(target => target.dispose());
+  }
+  root.listAnimations().forEach(animation => animation.dispose());
   root.listTextures().forEach(texture => texture.dispose());
   for (const name of ['EXT_meshopt_compression','KHR_mesh_quantization','KHR_texture_basisu']) {
     root.listExtensionsUsed().find(extension => extension.extensionName === name)?.dispose();
@@ -132,7 +137,7 @@ async function merge(model, gltf, tail, tasks, scratch) {
   return writeGlb(model,gltf,[header,...parts,tail.subarray(8+binLength)]);
 }
 
-async function skinModel(id, assets) {
+async function skinModel(id, assets, poses, report) {
   const project = await activeProject();
   const item = typeof id === 'string' && id.startsWith('projects/') && await projectFile(id);
   if (!project || item?.project.id !== project.id || !assets.glbs.some(model => model.name === id)) {
@@ -144,9 +149,11 @@ async function skinModel(id, assets) {
   await mkdir(folder,{recursive:true});
   const output = await realpath(folder);
   if (!contained(project.folder,output)) throw new Error('The output folder is outside the project.');
+  const input = poses ? await bakeFaceForge(project,item.file,poses,output,report) : item.file;
+  if (poses) report('FaceForge complete. Recalculating skin weights with SkinTokens');
   const scratch = await mkdtemp(join(output,'.skintokens-'));
   try {
-    const model = await readFile(item.file);
+    const model = await readFile(input);
     const {gltf,tail} = readGlb(model);
     const tasks = await prepare(model,gltf,scratch);
     const runner = fileURLToPath(new URL('./skintokens.py',import.meta.url));
@@ -159,20 +166,23 @@ async function skinModel(id, assets) {
       const message = /SKINTOKENS_ERROR: ([^\r\n]+)/.exec(error.stderr ?? '')?.[1];
       throw new Error(message ?? 'SkinTokens did not finish. Check the local Python and CUDA setup.');
     }
-    const file = join(output,basename(item.file,'.glb')+'-skintokens-'+randomUUID().slice(0,8)+'.glb');
+    const file = join(output,basename(input,'.glb')+'-skintokens-'+randomUUID().slice(0,8)+'.glb');
     const pending = join(scratch,'result.glb');
     await writeFile(pending,await merge(model,gltf,tail,tasks,scratch));
     await rename(pending,file);
     const name = projectId(project,file);
-    return {name,url:projectUrl(name),file};
+    return {name,url:projectUrl(name),file,...(poses ? {faceForge:projectId(project,input)} : {})};
+  } catch (error) {
+    if (poses) throw new Error('FaceForge GLB saved as '+basename(input)+'. '+error.message);
+    throw error;
   } finally {
     if (dirname(await realpath(scratch)) === output) await rm(scratch,{recursive:true,force:true});
   }
 }
 
-export function startSkinning(id, assets) {
+export function startSkinning(id, assets, poses, report) {
   if (skinJobs.size) throw new Error('SkinTokens is already recalculating weights.');
-  const job = skinModel(id,assets);
+  const job = skinModel(id,assets,poses,report);
   skinJobs.add(job);
   job.then(() => skinJobs.delete(job), () => skinJobs.delete(job));
   return job;

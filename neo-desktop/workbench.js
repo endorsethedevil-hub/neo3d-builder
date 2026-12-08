@@ -421,7 +421,7 @@ function showAnimationProgress(percent, message) {
   animationDetail.textContent = message;
 }
 
-async function receiveAnimation(response) {
+async function receiveJobResult(response, onProgress, incomplete) {
   if (!response.ok) throw new Error((await response.json()).error);
   let pending = '';
   let clip;
@@ -433,10 +433,10 @@ async function receiveAnimation(response) {
       pending = pending.slice(newline+1);
       if (event.error) throw new Error(event.error);
       if (event.result) clip = event.result;
-      if (Number.isFinite(event.percent)) showAnimationProgress(event.percent,event.message);
+      onProgress(event);
     }
   }
-  if (!clip) throw new Error('The animation extraction ended before a clip was returned.');
+  if (!clip) throw new Error(incomplete);
   return clip;
 }
 
@@ -459,7 +459,9 @@ window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
     const model = decodeURIComponent(path.slice('/files/'.length));
     const params = new URLSearchParams({model,name:file.name,progress:'1'});
     const response = await fetch('/api/neo-animation-fbx?'+params,{method:'POST',body:file});
-    const result = await receiveAnimation(response);
+    const result = await receiveJobResult(response, event => {
+      if (Number.isFinite(event.percent)) showAnimationProgress(event.percent,event.message);
+    }, 'The animation extraction ended before a clip was returned.');
     showAnimationProgress(98,'Loading animation in the viewport');
     const playing = window.neoModel === target && await window.neoPlayFbxClip(result.url,target);
     animationTitle.textContent = playing ? 'Playing '+result.name : 'Animation extracted';
@@ -473,6 +475,10 @@ window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
   }
 });
 
+const faceForgeFile = document.getElementById('neo-faceforge-file');
+const faceForgeRun = document.getElementById('neo-faceforge-run');
+const faceForgeStatus = document.getElementById('neo-faceforge-status');
+const faceForgeProgress = document.getElementById('neo-faceforge-progress');
 const skinButton = document.getElementById('neo-skin-run');
 const skinStatus = document.getElementById('neo-skin-status');
 const skinInstall = document.getElementById('neo-skin-install');
@@ -486,7 +492,9 @@ function updateSkinControls() {
   const url = window.neoModel?.url ?? '';
   const hasModel = project && url.startsWith('/files/projects/'+encodeURIComponent(project.id)+'/');
   skinButton.disabled = !skinReady || skinRunning || !hasModel;
-  skinStatus.textContent = skinRunning ? 'Recalculating skin weights locally…' :
+  faceForgeFile.disabled = skinButton.disabled;
+  faceForgeRun.disabled = faceForgeFile.disabled || !faceForgeFile.files.length;
+  skinStatus.textContent = skinRunning ? (faceForgeProgress.hidden ? 'Recalculating skin weights locally…' : 'FaceForge workflow in progress.') :
     skinResult || (!skinReady ? 'Install SkinTokens in Settings.' :
       hasModel ? 'Uses the displayed model and saves a separate GLB in this project.' :
       'Load a rigged GLB from the active S0 project.');
@@ -540,6 +548,35 @@ skinButton.addEventListener('click', async () => {
   } catch (error) {
     skinResult = error.message;
   } finally {
+    skinRunning = false;
+    updateSkinControls();
+  }
+});
+
+faceForgeFile.addEventListener('change', updateSkinControls);
+faceForgeRun.addEventListener('click', async () => {
+  const target = window.neoModel;
+  const path = new URL(target.url,location.origin).pathname;
+  const params = new URLSearchParams({model:decodeURIComponent(path.slice('/files/'.length))});
+  const poses = faceForgeFile.files[0];
+  skinRunning = true;
+  skinResult = '';
+  faceForgeProgress.hidden = false;
+  updateSkinControls();
+  try {
+    const response = await fetch('/api/neo-faceforge?'+params,{method:'POST',body:poses});
+    const result = await receiveJobResult(response,event => {
+      if (event.message) faceForgeStatus.textContent = event.message+'…';
+    },'FaceForge and SkinTokens did not return a GLB.');
+    faceForgeStatus.textContent = 'Saved the baked shapes and weighted GLB in the project output folder.';
+    if (window.neoModel === target) {
+      document.getElementById('s4-in').value = result.file;
+      window.dispatchEvent(new CustomEvent('neo-glb-imported',{detail:{path:result.name}}));
+    }
+  } catch (error) {
+    faceForgeStatus.textContent = error.message;
+  } finally {
+    faceForgeProgress.hidden = true;
     skinRunning = false;
     updateSkinControls();
   }

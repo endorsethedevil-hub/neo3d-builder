@@ -108,6 +108,14 @@ const skinSettings = `
 const refineBoundary = String.raw`(<button class="btn primary" onclick="runStage3\(\)"[^>]*>[^<]+<\/button>\s*<\/div>)`;
 const refineTools = `
       <div class="card">
+        <div class="card-title">FaceForge → SkinTokens</div>
+        <p class="muted">Choose a Blender file with FaceForge poses for the displayed GLB. The baked shape keys pass directly to SkinTokens.</p>
+        <input id="neo-faceforge-file" type="file" accept=".blend" disabled>
+        <button id="neo-faceforge-run" class="btn" disabled>Bake Face &amp; Recalculate Weights</button>
+        <p id="neo-faceforge-status" class="muted" role="status"></p>
+        <progress id="neo-faceforge-progress" aria-label="FaceForge and SkinTokens progress" hidden></progress>
+      </div>
+      <div class="card">
         <div class="card-title">Skin Weights</div>
         <button id="neo-skin-run" class="btn" disabled>Recalculate with SkinTokens</button>
         <p id="neo-skin-status" class="muted" role="status">Checking local SkinTokens setup…</p>
@@ -441,6 +449,24 @@ const server = createServer(async (req, res) => {`);
       if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
       try { return sendJson(res,202,await installSkinTokens()); }
       catch(error) { return sendJson(res,400,{error:error.message}); }
+    }
+
+    if (pathname === '/api/neo-faceforge' && req.method === 'POST') {
+      if (closing || skinJobs.size || anyMoveJobs.size || [...jobs.values()].some(job => job.status === 'running')) {
+        return sendJson(res,409,{error:'Wait for the current job to finish.'});
+      }
+      res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});
+      const send = event => { if (!res.destroyed) res.write(JSON.stringify(event)+'\\n'); };
+      try {
+        send({message:'Reading FaceForge pose file'});
+        const poses = await body(req,512*1024**2);
+        if (!poses.length) throw new Error('Choose a Blender pose file.');
+        const result = await startSkinning(url.searchParams.get('model'),await allAssets(),poses,message=>send({message}));
+        send({result});
+      } catch(error) {
+        send({error:error.message});
+      } finally { res.end(); }
+      return;
     }
 
     if (pathname === '/api/neo-skintokens') {

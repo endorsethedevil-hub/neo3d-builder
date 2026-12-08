@@ -39,3 +39,7 @@ Select a viewport animation or load a saved clip from the active project. Strip 
 ## Local Dependencies
 
 In **Settings → Local Dependencies**, select **Install Local Dependencies** to download and verify portable Blender and Git, provision Python 3.11 with the pipeline packages, and use the bundled Node.js and npm. NeoBuilder prefers these tools from its own runtime folder. GPU drivers and accounts for optional AI services are managed outside this setup.
+
+## FaceForge → SkinTokens
+
+In **S3 → FaceForge → SkinTokens**, display the rigged project GLB, choose its posed Blender file, and select **Bake Face & Recalculate Weights**. Start the Blender scene from the same GLB and keep vertex order and the world-space neutral pose. Name the posed mesh **FaceForge Source**. Add a **neutral** timeline marker and name the other markers after their target shapes. The first run downloads the pinned CaptureForge checkout locally. Blender bakes the marked poses and SkinTokens immediately weights the baked GLB. The project output folder contains both the baked and reweighted GLBs, and the viewport opens the weighted result. The separate SkinTokens action is available to retry a weight calculation on the baked GLB.
