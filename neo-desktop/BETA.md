@@ -31,3 +31,7 @@ The Dragon reference video was captured locally at 24 fps and exported with its 
 Start with `Jaw Open`, `Mouth Corner Left`, `Mouth Corner Right`, and `Tongue Out`. Keep controls for the left and right sides independent. A tongue shape requires actual tongue geometry. Fit any new mouth components to the head, then validate mouth closure, collisions and GLB morph-target playback alongside body animation.
 
 Load an exported OmniFaceRig GLB to preview its named morph targets in **Face Shapes**. The public [Meta OmniFaceRig repository](https://github.com/facebookresearch/omnifacerig) currently provides generated assets and dataset validation. A runnable generator for custom meshes is required to enable facial-shape generation in NeoBuilder.
+
+## S5 Repair
+
+Select a viewport animation or load a saved clip from the active project. Strip Fingers and Strip In-Place preview track changes by default. Enable **Save a repaired GLB** to open a new copy with the repaired clip from the project output folder.

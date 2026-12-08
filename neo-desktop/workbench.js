@@ -253,8 +253,7 @@ function applyProjectFields(active) {
     's3-in':'manual/tripo/output/character_rig.glb',
     's3-out':'manual/output/character.glb',
     's4-in':'manual/output/character.glb',
-    's4-out':'manual/output/character.fbx',
-    's5-lib':'manual/animations/combat.glb'
+    's4-out':'manual/output/character.fbx'
   };
   for (const [id,path] of Object.entries(paths)) {
     document.getElementById(id).value = id === 's2-name' ? path : active.folder + '/' + path;
@@ -263,6 +262,7 @@ function applyProjectFields(active) {
 
 async function updateProject(data,changed) {
   project = data.project;
+  void updateRepairSources();
   updateSkinControls();
   updateAnyMoveControls();
   projectSelect.replaceChildren(new Option('Select a project',''),
@@ -631,6 +631,93 @@ anyMoveVideo.addEventListener('change',()=>{
   anyMoveVideo.value = '';
 });
 void updateAnyMove();
+
+const repairSource = document.getElementById('neo-repair-source');
+const repairStatus = document.getElementById('neo-repair-status');
+const repairClip = document.getElementById('neo-repair-clip');
+const repairButtons = [...document.querySelectorAll('#pane-s5 button[onclick*="runStage5"]')];
+const clipSelector = document.getElementById('clip-select');
+let repairing = false;
+
+function updateRepairClip() {
+  const selected = document.getElementById('anim-bar').classList.contains('show') &&
+    clipSelector.selectedOptions[0]?.textContent;
+  repairClip.textContent = selected ? 'Selected viewport clip: '+selected : 'Load an animation to begin.';
+  repairButtons.forEach(button => { button.disabled = !selected || repairing; });
+  repairSource.disabled = !window.neoModel || repairing;
+}
+
+async function updateRepairSources() {
+  const selectedProject = project;
+  try {
+    const response = await fetch('/api/assets');
+    const {anims} = await response.json();
+    if (selectedProject !== project) return;
+    const prefix = 'projects/'+project?.id+'/';
+    repairSource.replaceChildren(new Option('Select a saved clip',''),...anims
+      .filter(item=>item.name.startsWith(prefix))
+      .map(item=>new Option(item.name.split('/').at(-1),item.url)));
+  } catch (error) { repairStatus.textContent = error.message; }
+}
+
+window.addEventListener('neo-model-loaded',updateRepairClip);
+window.addEventListener('neo-clips-loaded',()=>{
+  queueMicrotask(updateRepairClip);
+  void updateRepairSources();
+});
+clipSelector.addEventListener('change',updateRepairClip);
+updateRepairClip();
+
+repairSource.addEventListener('change',async () => {
+  const target = window.neoModel;
+  if (!target || !repairSource.value) return;
+  repairing = true;
+  updateRepairClip();
+  try {
+    const loaded = await window.neoPlayFbxClip(repairSource.value,target);
+    repairStatus.textContent = loaded ? '' : 'The displayed model changed.';
+  } catch(error) { repairStatus.textContent = error.message; }
+  finally {
+    repairing = false;
+    updateRepairClip();
+  }
+});
+
+window.runStage5 = async action => {
+  if (repairing) return;
+  const target = window.neoModel;
+  const clip = window.neoCurrentClip();
+  const path = target && new URL(target.url,location.origin).pathname;
+  if (!clip?.tracks.length || !path?.startsWith('/files/')) {
+    repairStatus.textContent = 'Load a rigged GLB and select an animation clip first.';
+    return;
+  }
+  const operation = action === 'motion-in-place' ? 'in-place' : 'strip-fingers';
+  const apply = document.getElementById('s5-yes').checked;
+  repairing = true;
+  updateRepairClip();
+  repairStatus.textContent = apply ? 'Saving repaired GLB…' : 'Checking selected clip…';
+  try {
+    const model = decodeURIComponent(path.slice('/files/'.length));
+    const response = await fetch('/api/neo-motion-repair',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({model,clip,operation,apply})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    repairStatus.textContent = result.id ? 'Saved a repaired GLB in the project output folder.' :
+      result.changed ? 'Dry run: '+result.changed+' animation '+(result.changed === 1 ? 'track' : 'tracks')+' would change.' :
+        'The selected clip has no matching tracks to repair.';
+    if (result.id && window.neoModel === target) {
+      window.dispatchEvent(new CustomEvent('neo-glb-imported',{detail:{path:result.id}}));
+    }
+  } catch (error) {
+    repairStatus.textContent = error.message;
+  } finally {
+    repairing = false;
+    updateRepairClip();
+  }
+};
 
 function renderConversation(conversation) {
   const log = document.getElementById('neo-chat-log');

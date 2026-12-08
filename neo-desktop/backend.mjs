@@ -53,6 +53,14 @@ const animationModule = new URL('./animation.mjs', import.meta.url).href;
 const skinModule = new URL('./skintokens.mjs', import.meta.url).href;
 const skinSetupModule = new URL('./skintokens-setup.mjs', import.meta.url).href;
 const anyMoveModule = new URL('./anymove.mjs', import.meta.url).href;
+const motionRepairModule = new URL('./motion-repair.mjs', import.meta.url).href;
+const repairFields = String.raw`<label>Animation Library GLB\s*<input[^>]*id="s5-lib"[^>]*>\s*</label>\s*<label>Clip Name\(s\)[\s\S]*?</label>`;
+const repairControls = `
+        <p id="neo-repair-clip" class="muted">Load an animation to begin.</p>
+        <label>Project Animation
+          <select id="neo-repair-source"><option value="">Select a saved clip</option></select>
+        </label>
+        <p id="neo-repair-status" class="muted" role="status"></p>`;
 const anyMovePanel = `
       <div class="card">
         <div class="card-title">AnyMove · Video Motion Capture</div>
@@ -222,6 +230,7 @@ import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(anima
 import { skinStatus, installSkinTokens, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
 import { setupJobs } from ${JSON.stringify(skinSetupModule)};
 import { anyMoveJobs, anyMoveStatus, startAnyMove } from ${JSON.stringify(anyMoveModule)};
+import { repairMotion } from ${JSON.stringify(motionRepairModule)};
 import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
@@ -269,6 +278,9 @@ const server = createServer(async (req, res) => {`);
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
       .replace('>S4 Mixamo</button>', '>S4 Animation</button>')
+      .replace(new RegExp(${JSON.stringify(repairFields)}), ${JSON.stringify(repairControls)})
+      .replace('Apply changes (unchecked = dry-run)', 'Save a repaired GLB (unchecked = dry run)')
+      .replace('window.runStage5 = (action)', 'window.runLegacyStage5 = (action)')
       .replace('<section id="pane-s4" class="pane">', '<section id="pane-s4" class="pane">' + ${JSON.stringify(anyMovePanel)})
       .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings)} + '</section>$1')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
@@ -371,6 +383,12 @@ const server = createServer(async (req, res) => {`);
         if (res.headersSent) return res.destroy();
         return sendJson(res, 400, { error: error.message });
       }
+    }
+
+    if (pathname === '/api/neo-motion-repair' && req.method === 'POST') {
+      if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
+      try { return sendJson(res,200,await repairMotion(req,await allAssets())); }
+      catch(error) { return sendJson(res,400,{error:error.message}); }
     }
 
     if (pathname === '/api/neo-anymove') {
