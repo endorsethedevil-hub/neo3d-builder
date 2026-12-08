@@ -18,7 +18,7 @@ let closing = false;
 let finished = false;
 
 mkdirSync(data, { recursive: true });
-app.setName('Neo3D Builder');
+app.setName('N30BUILD3R');
 app.commandLine.appendSwitch('lang','en-US');
 app.setPath('userData', data);
 app.setPath('sessionData', data);
@@ -30,7 +30,7 @@ function record(message) {
 
 function fail(error) {
   record(error.message);
-  dialog.showErrorBox('Neo3D Builder', error.message + '\n\nLog: ' + log);
+  dialog.showErrorBox('N30BUILD3R', error.message + '\n\nLog: ' + log);
   app.quit();
 }
 
@@ -149,7 +149,7 @@ async function start() {
     item.setSaveDialogOptions({ defaultPath:path.join(exports,path.basename(item.getFilename())) });
   });
   window = new BrowserWindow({
-    title: 'Neo3D Builder', icon, width: 1440, height: 900, minWidth: 850, minHeight: 540,
+    title: 'N30BUILD3R', icon, width: 1440, height: 900, minWidth: 850, minHeight: 540,
     backgroundColor: '#1b1e21', show: false, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
   });
@@ -172,7 +172,7 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', (_event, argv) => {
     if (updating) return;
     if (argv.includes('--stop')) app.quit();
-    else if (argv.includes('--update')) dialog.showMessageBoxSync({ message: 'Close Neo3D Builder, then run UPDATE.cmd again.' });
+    else if (argv.includes('--update')) dialog.showMessageBoxSync({ message: 'Close N30BUILD3R, then run UPDATE.cmd again.' });
     else if (window) { window.restore(); window.focus(); }
   });
 
@@ -190,7 +190,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.argv.includes('--stop')) return app.quit();
     if (updating) {
       const changed = await update();
-      dialog.showMessageBoxSync({ type:'info', title:'Neo3D Builder', message:changed ? 'Update installed.' : 'The app is up to date.' });
+      dialog.showMessageBoxSync({ type:'info', title:'N30BUILD3R', message:changed ? 'Update installed.' : 'The app is up to date.' });
       return app.quit();
     }
     if (!process.argv.includes('--skip-update')) {

@@ -1,4 +1,4 @@
-# Neo3D Builder desktop
+# N30BUILD3R (NeoBuilder)
 
 The Windows application wraps the original charpipe pipeline. It opens a workspace with a central 3D viewport, a right-hand command panel, a timeline, and a dock for Codex and job output.
 
@@ -7,13 +7,13 @@ The Windows application wraps the original charpipe pipeline. It opens a workspa
 Install Git, Node.js 24 with npm, Python, Blender and Codex CLI. Clone this fork into a dedicated installation directory with a checkout named `pipeline`, then run the installer once.
 
 ```powershell
-New-Item -ItemType Directory "$env:LOCALAPPDATA/Neo3D Builder"
-Set-Location "$env:LOCALAPPDATA/Neo3D Builder"
+New-Item -ItemType Directory "$env:LOCALAPPDATA/N30BUILD3R"
+Set-Location "$env:LOCALAPPDATA/N30BUILD3R"
 git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 & .\pipeline\neo-desktop\install.ps1
 ```
 
-Open **Neo3D Builder** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
+Open **N30BUILD3R** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
 
 Create or reopen a **project folder** in **S0** before selecting the reference. Projects live next to the Git checkout in `projects/<project name>`. Studio stores imported images, generated views, intermediate files, and deliverables there. Existing files under the checkout's `workspace` remain available in the viewer.
 

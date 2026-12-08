@@ -1,4 +1,4 @@
-## Neo3D Builder for Windows
+## N30BUILD3R (NeoBuilder) for Windows
 
 [Open the desktop installation guide](neo-desktop/README.md).
 

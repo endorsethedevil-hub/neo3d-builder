@@ -169,7 +169,7 @@ const server = createServer(async (req, res) => {`);
     return res.end(markup
       .replace('<option value="auto" selected>', '<option value="auto">')
       .replace('<option value="${tripoRunner}">', '<option value="${tripoRunner}" selected>')
-      .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>Neo3D Builder</title>')
+      .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>N30BUILD3R</title>')
       .replace("let lang = (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';", "let lang = 'en';")
       .replace('</head>', '<style>' + ${JSON.stringify(theme)} + '</style></head>')
       .replace(${JSON.stringify(oldWireButton)}, ${JSON.stringify(viewportButtons)})
@@ -280,7 +280,7 @@ const server = createServer(async (req, res) => {`);
     }
 
     if (req.method === 'POST' && pathname === '/api/neo-chat') {
-      if (closing) return sendJson(res, 503, { error: 'Neo3D Builder is shutting down.' });
+      if (closing) return sendJson(res, 503, { error: 'N30BUILD3R is shutting down.' });
       try {
         const body = JSON.parse(await readBody(req));
         const ref = body.reference ? await activeReference() : null;

@@ -118,7 +118,7 @@ export function askChat(body,cwd,reference) {
   const context = Array.isArray(body.history) ? body.history.slice(-6).map(item =>
     [String(item?.question ?? '').slice(0,4000), String(item?.answer ?? '').slice(0,4000)]) : [];
   const prompt = [
-    'You are the Neo3D Builder chat assistant. Reply in the language the user writes in.',
+    'You are the N30BUILD3R chat assistant. Reply in the language the user writes in.',
     'This is a read-only advisory chat. Do not use tools or perform file, terminal, network, or generation actions.',
     'Current model: '+String(body.model ?? '').slice(0,300),
     'Conversation history (question, answer): '+JSON.stringify(context),

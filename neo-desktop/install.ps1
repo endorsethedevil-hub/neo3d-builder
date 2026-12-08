@@ -35,12 +35,12 @@ foreach ($mode in 'START','STOP','UPDATE') {
   @('@echo off',('start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0desktop\main.cjs"'+$flag)) |
     Set-Content -LiteralPath (Join-Path $install "$mode.cmd") -Encoding ascii
 }
-$link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'Neo3D Builder.lnk'
+$link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'N30BUILD3R.lnk'
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
 $shortcut.TargetPath = $electron
 $shortcut.Arguments = '"'+$launcher+'"'
 $shortcut.WorkingDirectory = $install
-$shortcut.Description = 'Neo3D Builder'
+$shortcut.Description = 'N30BUILD3R (NeoBuilder)'
 $icon = Join-Path $desktopSupport 'N30.ico'
 if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = $icon+',0' }
 $shortcut.Save()

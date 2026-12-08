@@ -172,7 +172,7 @@ async function packageModel(source, model, name, project) {
       await addFrom(dir,'References',file => /^(front|back|left|right)\.(png|jpg|webp)$/i.test(file));
     }
   }
-  files['README.txt'] = strToU8('Neo3D Builder Export\nThe selected GLB is in the Model folder.\n');
+  files['README.txt'] = strToU8('N30BUILD3R Export\nThe selected GLB is in the Model folder.\n');
   return archive(files,{level:3});
 }
 
