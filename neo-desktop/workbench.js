@@ -348,9 +348,14 @@ const exportStatus = document.getElementById('neo-export-status');
 let exporting = false;
 function updateExportButtons() {
   const enabled = /\.glb$/i.test(window.neoModel?.label ?? '') && !exporting;
-  for (const button of formats) button.disabled = !enabled;
+  for (const button of formats) {
+    button.disabled = !enabled || (button.dataset.format === 'glb-current' &&
+      (!document.getElementById('clip-select').options.length ||
+       !document.getElementById('anim-bar').classList.contains('show')));
+  }
 }
 window.addEventListener('neo-model-loaded', updateExportButtons);
+window.addEventListener('neo-clips-loaded', () => queueMicrotask(updateExportButtons));
 updateExportButtons();
 
 for (const button of formats) button.addEventListener('click', async () => {
@@ -362,7 +367,15 @@ for (const button of formats) button.addEventListener('click', async () => {
     const format = button.dataset.format;
     const params = new URLSearchParams({ format });
     const options = {};
-    if (model.url.startsWith('blob:')) {
+    if (format === 'glb-current') {
+      const clip = window.neoCurrentClip();
+      if (!clip?.tracks.length) throw new Error('The selected clip has no tracks for this model.');
+      const path = new URL(model.url,location.origin).pathname;
+      params.set('model',decodeURIComponent(path.slice('/files/'.length)));
+      options.method = 'POST';
+      options.headers = {'Content-Type':'application/json'};
+      options.body = JSON.stringify(clip);
+    } else if (model.url.startsWith('blob:')) {
       params.set('name',model.label);
       options.method = 'POST';
       options.body = await fetch(model.url).then(response => response.blob());
@@ -374,7 +387,7 @@ for (const button of formats) button.addEventListener('click', async () => {
     if (!response.ok) throw new Error((await response.json()).error);
     const link = document.createElement('a');
     link.href = URL.createObjectURL(await response.blob());
-    link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? 'model.'+format;
+    link.download = response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ?? (format === 'zip' ? 'model.zip' : 'model.glb');
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href),30000);
     exportStatus.textContent = '';

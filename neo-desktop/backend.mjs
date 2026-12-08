@@ -18,6 +18,25 @@ const oldWireSetup = 'const wireMat = new THREE.MeshBasicMaterial({ color: 0x3fb
 const oldWireOverlays = String.raw`  for \(const obj of meshes\) \{[\s\S]*?\r?\n  \}\r?\n`;
 const oldWireToggle = String.raw`window\.toggleWireframe = \(\) => \{[\s\S]*?\r?\n\};\r?\n`;
 const timeline = `const neoTimeline = document.getElementById('neo-timeline');
+let exportNodes;
+window.neoCurrentClip = () => {
+  const clip = activeClips[Number(document.getElementById('clip-select').value)];
+  if (!clip || !activeRoot) return null;
+  const properties = {position:'translation', quaternion:'rotation', scale:'scale', morphTargetInfluences:'weights'};
+  const tracks = [];
+  for (const track of clip.tracks) {
+    const binding = THREE.PropertyBinding.parseTrackName(track.name);
+    const object = THREE.PropertyBinding.findNode(activeRoot,binding.nodeName);
+    const path = properties[binding.propertyName];
+    let node = exportNodes?.get(object)?.nodes;
+    if (path === 'weights' && node === undefined) node = exportNodes?.get(object?.parent)?.nodes;
+    if (!path || node === undefined) continue;
+    const interpolation = track.createInterpolant.isInterpolantFactoryMethodGLTFCubicSpline
+      ? 'CUBICSPLINE' : track.getInterpolation() === THREE.InterpolateDiscrete ? 'STEP' : 'LINEAR';
+    tracks.push({node,path,interpolation,times:Array.from(track.times),values:Array.from(track.values)});
+  }
+  return {name:clip.name,tracks};
+};
 neoTimeline.addEventListener('input', () => {
   if (!activeAction && activeClips.length) window.playSelectedClip();
   if (!activeAction || !mixer) return;
@@ -78,7 +97,8 @@ const referenceDock = `<section class="pane" id="pane-s0">
 const exportMenu = `<details class="neo-export">
   <summary class="vp-btn">Export</summary>
   <div class="neo-export-options">
-    <button type="button" class="vp-btn" data-format="glb" disabled>Save GLB</button>
+    <button type="button" class="vp-btn" data-format="glb" disabled>Export GLB No Animation</button>
+    <button type="button" class="vp-btn" data-format="glb-current" disabled>Export GLB Current Animation</button>
     <button type="button" class="vp-btn" data-format="zip" disabled>Save ZIP Package</button>
     <span id="neo-export-status" role="status"></span>
   </div>
@@ -214,6 +234,8 @@ const server = createServer(async (req, res) => {`);
       .replace('id="anim-file-input" type="file" accept=".glb,.gltf"', 'id="anim-file-input" type="file" accept=".glb,.gltf,.fbx"')
       .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly || file.name.toLowerCase().endsWith('.fbx')) { window.dispatchEvent(new CustomEvent(animOnly ? 'neo-fbx-animation-request' : 'neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
       .replace('  if (!activeRoot || !clips.length) return;', '  if (!activeRoot || !clips.length) return; mixer?.stopAllAction();')
+      .replace('  activeRoot = gltf.scene;', '  activeRoot = gltf.scene; exportNodes = gltf.parser.associations;')
+      .replace('  activeClips = clips;', "  activeClips = clips; window.dispatchEvent(new Event('neo-clips-loaded'));")
       .replace('window.loadSelectedGlb =', "window.neoPlayFbxClip = async (url,target) => { const gltf = await gltfLoader.loadAsync(url); if (window.neoModel !== target) return false; if (!gltf.animations.length) throw new Error('The imported file contains no animation clip.'); attachClips(gltf.animations); return true; }; window.loadSelectedGlb =")
       .replace('    loadGlbUrl(URL.createObjectURL(file), file.name, false);', "    window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file}));")
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})

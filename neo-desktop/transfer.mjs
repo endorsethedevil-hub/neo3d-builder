@@ -1,10 +1,10 @@
-import { createReadStream } from 'node:fs';
 import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
 import { strToU8, zip } from 'fflate';
 import { activeProject, contained, projectFile, projectId, projectUrl, saveJson } from './projects.mjs';
+import { exportGlb } from './export-glb.mjs';
 
 const archive = promisify(zip);
 const root = process.cwd();
@@ -187,12 +187,15 @@ export async function transfer(req,res,url,assets) {
   }
 
   const format = url.searchParams.get('format');
-  if (format !== 'glb' && format !== 'zip') fail('Unsupported export format.');
+  if (!['glb', 'glb-current', 'zip'].includes(format)) fail('Unsupported export format.');
   let source;
   let name;
   let model;
   let project;
-  if (req.method === 'POST') {
+  const clip = format === 'glb-current' && req.method === 'POST'
+    ? JSON.parse((await body(req, 64 * 1024 ** 2)).toString('utf8')) : null;
+  if (format === 'glb-current' && !Array.isArray(clip?.tracks)) fail('Select an animation clip first.');
+  if (req.method === 'POST' && !clip) {
     name = outputName(url.searchParams.get('name') ?? 'model.glb');
     model = await body(req,maxPackage);
     if (extname(name).toLowerCase() !== '.glb' || model.toString('ascii',0,4) !== 'glTF') fail('Open a GLB model first.');
@@ -208,18 +211,14 @@ export async function transfer(req,res,url,assets) {
       if (!contained(await realpath(root),source)) fail('The model is outside the project folder.');
     }
     name = basename(source);
-    const length = (await stat(source)).size;
-    if (format === 'glb') {
-      attachment(res,'model/gltf-binary',name,length);
-      createReadStream(source).on('error', () => res.destroy()).pipe(res);
-      return;
-    }
-    if (length > maxPackage) fail('This model is too large to export as ZIP.');
+    if (format === 'zip' && (await stat(source)).size > maxPackage) fail('This model is too large to export as ZIP.');
     model = await readFile(source);
   }
-  if (format === 'glb') {
-    attachment(res,'model/gltf-binary',name,model.length);
-    return res.end(model);
+  if (format !== 'zip') {
+    const bytes = exportGlb(model, clip);
+    if (clip) name = basename(name,extname(name)) + '-animated.glb';
+    attachment(res,'model/gltf-binary',name,bytes.length);
+    return res.end(bytes);
   }
   const bytes = await packageModel(source,model,name,project);
   attachment(res,'application/zip',name.replace(/\.glb$/i,'')+'.zip',bytes.length);

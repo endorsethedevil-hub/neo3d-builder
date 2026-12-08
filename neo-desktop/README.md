@@ -21,6 +21,8 @@ Use **Export** in the viewport toolbar to save the model currently displayed as 
 
 Use **Load Animation** to play a GLB, glTF or Mixamo FBX clip on the displayed character. For FBX, Blender transfers the animation locally onto a compatible Mixamo rig and saves a separate animation-only GLB. The viewport plays the resulting clip automatically and keeps the existing model and materials.
 
+Choose **Export GLB Current Animation** to embed the selected viewport clip in the model's GLB. Choose **Export GLB No Animation** for a GLB with the original rig and no animation clips.
+
 Use **Import GLB** to bring an existing model into the current project. Studio copies the source into the project, opens S3, and sets **Input GLB (Stage 2 Output)** and **Output Game GLB**. Select **Run Stage 3 Refine** or **Start Process** to run local refinement. A Mixamo-compatible rig is required for S3. Importing does not run refinement or call an online service.
 
 The viewport has independent **Shaded**, **Normal Map** and **Wireframe** controls. Turn off Shaded to see neutral geometry. Normal Map applies the model's existing normal maps to the lighting in either surface mode. Wireframe overlays mesh edges without changing the exported model.
