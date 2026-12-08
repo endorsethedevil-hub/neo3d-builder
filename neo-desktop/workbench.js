@@ -401,34 +401,71 @@ for (const button of formats) button.addEventListener('click', async () => {
 });
 
 const animationInput = document.getElementById('anim-file-input');
-const animationStatus = document.createElement('span');
-animationStatus.className = 'neo-viewport-info';
-animationStatus.style.bottom = '76px';
-animationStatus.setAttribute('role','status');
+const animationStatus = document.createElement('div');
+animationStatus.id = 'neo-animation-status';
+animationStatus.className = 'neo-animation-status';
 animationStatus.hidden = true;
+animationStatus.innerHTML = '<strong role="status"></strong><p></p><div class="neo-animation-meter" hidden><progress max="100" aria-label="Animation extraction progress"></progress><span></span></div>';
+const animationTitle = animationStatus.querySelector('strong');
+const animationDetail = animationStatus.querySelector('p');
+const animationMeter = animationStatus.querySelector('.neo-animation-meter');
+const animationProgress = animationMeter.querySelector('progress');
+const animationPercent = animationMeter.querySelector('span');
 document.querySelector('.vp-telemetry').before(animationStatus);
+
+function showAnimationProgress(percent, message) {
+  animationProgress.value = percent;
+  animationPercent.textContent = percent+'%';
+  animationDetail.textContent = message;
+}
+
+async function receiveAnimation(response) {
+  if (!response.ok) throw new Error((await response.json()).error);
+  let pending = '';
+  let clip;
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+    pending += chunk;
+    let newline;
+    while ((newline = pending.indexOf('\n')) !== -1) {
+      const event = JSON.parse(pending.slice(0,newline));
+      pending = pending.slice(newline+1);
+      if (event.error) throw new Error(event.error);
+      if (event.result) clip = event.result;
+      if (Number.isFinite(event.percent)) showAnimationProgress(event.percent,event.message);
+    }
+  }
+  if (!clip) throw new Error('The animation extraction ended before a clip was returned.');
+  return clip;
+}
 
 window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
   if (animationInput.disabled) return;
   const target = window.neoModel;
   const path = target && new URL(target.url,location.origin).pathname;
   animationStatus.hidden = false;
+  animationMeter.hidden = true;
   if (!path?.startsWith('/files/')) {
-    animationStatus.textContent = 'Load a rigged GLB before importing an FBX animation.';
+    animationTitle.textContent = 'Animation import unavailable';
+    animationDetail.textContent = 'Load a rigged GLB before importing an FBX animation.';
     return;
   }
   animationInput.disabled = true;
-  animationStatus.textContent = 'Transferring animation in Blender…';
+  animationTitle.textContent = 'Animation Extraction in Progress';
+  animationMeter.hidden = false;
+  showAnimationProgress(0,'Opening '+file.name);
   try {
     const model = decodeURIComponent(path.slice('/files/'.length));
-    const params = new URLSearchParams({model,name:file.name});
+    const params = new URLSearchParams({model,name:file.name,progress:'1'});
     const response = await fetch('/api/neo-animation-fbx?'+params,{method:'POST',body:file});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error);
+    const result = await receiveAnimation(response);
+    showAnimationProgress(98,'Loading animation in the viewport');
     const playing = window.neoModel === target && await window.neoPlayFbxClip(result.url,target);
-    animationStatus.textContent = playing ? 'Playing '+result.name : 'Animation saved for the previous model.';
+    animationTitle.textContent = playing ? 'Playing '+result.name : 'Animation extracted';
+    showAnimationProgress(100,playing ? 'Animation loaded in the viewport.' : 'Animation saved for the previous model.');
   } catch (error) {
-    animationStatus.textContent = error.message;
+    animationTitle.textContent = 'Animation extraction failed';
+    animationDetail.textContent = error.message;
+    animationMeter.hidden = true;
   } finally {
     animationInput.disabled = false;
   }

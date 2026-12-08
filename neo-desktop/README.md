@@ -19,7 +19,7 @@ Use **New Project Folder** in **S0** to open the Windows folder picker. You can 
 
 Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, including its source reference, generated views, Blender scene and previews when present. **S0 Load Reference** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a chat message.
 
-Use **Load Animation** to play a GLB, glTF or Mixamo FBX clip on the displayed character. For FBX, Blender transfers the animation locally onto a compatible Mixamo rig and saves a separate animation-only GLB. The viewport plays the resulting clip automatically and keeps the existing model and materials.
+Use **Load Animation** to play a GLB, glTF or Mixamo FBX clip on the displayed character. For FBX, Blender transfers the animation locally onto a compatible Mixamo rig and saves a separate animation-only GLB. **Animation Extraction in Progress** shows the background steps, transfer progress, and any import error. The viewport plays the resulting clip automatically and keeps the existing model and materials.
 
 Choose **Export GLB Current Animation** to embed the selected viewport clip in the model's GLB. Choose **Export GLB No Animation** for a GLB with the original rig and no animation clips.
 

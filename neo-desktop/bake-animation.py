@@ -8,6 +8,10 @@ from mathutils import Matrix
 source, target, destination, clip_name = sys.argv[sys.argv.index("--") + 1:]
 
 
+def progress(percent, message):
+    print(f"FBX_PROGRESS {percent} {message}", flush=True)
+
+
 def canonical(name):
     leaf = re.split(r"[:|]", name)[-1].lower()
     return re.sub(r"^mixamorig\d*", "", leaf)
@@ -20,6 +24,9 @@ def import_rig(operator, **kwargs):
     rigs = [obj for obj in loaded if obj.type == "ARMATURE"]
     if len(rigs) != 1:
         raise RuntimeError("The file must contain one character armature.")
+    for obj in [item for item in loaded if item.type == "MESH"]:
+        loaded.remove(obj)
+        bpy.data.objects.remove(obj, do_unlink=True)
     return rigs[0], loaded
 
 
@@ -44,8 +51,10 @@ def frame_of(rig, names):
 def run():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+    progress(30, "Loading character rig")
     dest, _ = import_rig(bpy.ops.import_scene.gltf, filepath=target)
     dest.animation_data_clear()
+    progress(40, "Extracting FBX animation")
     src, loaded = import_rig(bpy.ops.import_scene.fbx, filepath=source)
     action = src.animation_data and src.animation_data.action
     if not action or action.frame_range[1] <= action.frame_range[0]:
@@ -103,7 +112,12 @@ def run():
     scene.frame_set(first)
     start = src.matrix_world @ src_hips.head
     previous = {}
+    last_progress = 49
     for frame in range(first,last+1):
+        percent = 50 + 39 * (frame - first) // (last - first + 1)
+        if percent > last_progress:
+            progress(percent, "Transferring animation to the character rig")
+            last_progress = percent
         scene.frame_set(frame)
         orientations = {}
         for bone in ordered:
@@ -145,6 +159,7 @@ def run():
     bpy.ops.object.select_all(action="DESELECT")
     dest.select_set(True)
     bpy.context.view_layer.objects.active = dest
+    progress(90, "Exporting animation clip")
     bpy.ops.export_scene.gltf(
         filepath=destination, export_format="GLB", use_selection=True,
         export_animations=True, export_animation_mode="ACTIONS",
