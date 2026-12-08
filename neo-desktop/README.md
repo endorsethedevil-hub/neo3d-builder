@@ -15,6 +15,8 @@ git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 
 Open **Neo3D Builder** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
 
+Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, such as a Blender scene, previews, and the project's generated views when present. **S0 Referenz laden** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a Codex message.
+
 Keep project files in `pipeline/workspace` and pipeline overrides in `pipeline/pipeline.config.json`. Desktop state is stored in `data`. You can set a startup GLB by writing `{"startupModel":"workspace/path/model.glb"}` to `data/viewer.json`. The app uses your existing ChatGPT sign-in for the read-only Codex chat. Tripo generation stays in the pipeline panel and requires deliberate execution there.
 
 Studio binds to localhost and protects its routes with a per-session token. The desktop launcher includes the upstream MIT license by inheritance. The upstream sample character retains its separate terms under `examples/sample-character/LICENSE.md`.

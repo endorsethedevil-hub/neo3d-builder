@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 export const chatJobs = new Set();
 
-export function askCodex(body, cwd) {
+export function askCodex(body, cwd, reference) {
   const question = String(body?.question ?? '').trim();
   if (!question || question.length > 4000) throw new Error('Bitte gib eine Frage mit maximal 4.000 Zeichen ein.');
   if (chatJobs.size) throw new Error('Codex beantwortet gerade eine andere Frage.');
@@ -27,7 +27,7 @@ export function askCodex(body, cwd) {
   const job = new Promise((resolve,reject) => {
     const child = spawn(codex, [
       '--ask-for-approval','never','exec','--ignore-user-config','--disable','plugins','--sandbox','read-only',
-      '--skip-git-repo-check','--ephemeral','--json','-'
+      '--skip-git-repo-check','--ephemeral','--json', ...(reference ? ['--image',reference,'--'] : []),'-'
     ], { cwd, env, windowsHide:true, stdio:['pipe','pipe','ignore'] });
     let unfinished = '';
     let answer;

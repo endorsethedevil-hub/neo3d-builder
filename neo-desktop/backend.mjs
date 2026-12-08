@@ -19,10 +19,30 @@ window.playSelectedClip =`;
 const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
   if (activeAction) neoTimeline.value = activeAction.time / activeAction.getClip().duration;`;
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
+const transferModule = new URL('./transfer.mjs', import.meta.url).href;
+const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Referenz laden</button>`;
+const referenceDock = `<section class="pane" id="pane-s0">
+  <div class="card">
+    <div class="card-title">S0 Referenz laden</div>
+    <button class="btn primary" type="button" data-reference-picker>Bild auswählen</button>
+    <img id="neo-reference-preview" hidden alt="Aktive Referenz">
+    <div id="neo-reference-status" role="status">PNG, JPEG oder WebP · bis 20 MB</div>
+  </div>
+</section>`;
+const exportMenu = `<details class="neo-export">
+  <summary class="vp-btn">Export</summary>
+  <div class="neo-export-options">
+    <button type="button" class="vp-btn" data-format="glb" disabled>GLB speichern</button>
+    <button type="button" class="vp-btn" data-format="zip" disabled>ZIP-Paket speichern</button>
+    <span id="neo-export-status" role="status"></span>
+  </div>
+</details>`;
 const dockTabs = '<div class="neo-dock-tabs" aria-label="Unterer Arbeitsbereich"><button type="button" class="pill-btn" data-dock="chat">Codex</button><button type="button" class="pill-btn" data-dock="jobs">Protokoll</button></div>';
 const dock = `<section class="neo-chat" id="neo-chat" aria-label="Codex-Chat">
   <div class="neo-chat-log" id="neo-chat-log" role="log" aria-live="polite"></div>
-  <form><textarea rows="2" maxlength="4000" aria-label="Nachricht an Codex" placeholder="Codex zum Modell oder zum Workflow fragen"></textarea>
+  <form><button class="btn" type="button" data-reference-picker aria-label="Referenzbild hinzufügen" title="Referenzbild hinzufügen">+</button>
+  <input id="neo-reference-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  <textarea rows="2" maxlength="4000" aria-label="Nachricht an Codex" placeholder="Codex zum Modell oder zum Workflow fragen"></textarea>
   <span role="status"></span><button class="btn primary" type="submit">Senden</button></form>
 </section>`;
 const startupLoad = `
@@ -56,7 +76,8 @@ registerHooks({
 
     replace("const PORT = Number(opt.port) || 4173;", "const PORT = 0;");
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
-import { askCodex, chatJobs } from ${JSON.stringify(chatModule)};`);
+import { askCodex, chatJobs } from ${JSON.stringify(chatModule)};
+import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
     replace("        : 'auto';", `        : ${JSON.stringify(tripoRunner)};`);
     replace("  res.end(readFileSync(fullPath));", `  if (fullPath === UI_HTML) {
     const markup = readFileSync(fullPath, 'utf8');
@@ -66,10 +87,14 @@ import { askCodex, chatJobs } from ${JSON.stringify(chatModule)};`);
       .replace('<title>charpipe Studio — AI 3D Character & Animation Pipeline</title>', '<title>Neo3D Builder</title>')
       .replace('</head>', '<style>' + ${JSON.stringify(theme)} + '</style></head>')
       .replace('<aside class="sidebar">', '<aside class="sidebar"><div class="command-title">Arbeitswerkzeuge</div>')
+      .replace('<nav class="tabs">', '<nav class="tabs">' + ${JSON.stringify(referenceTab)})
+      .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
+      .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})
       .replace('<pre id="console-body" class="console-body"></pre>', '<pre id="console-body" class="console-body" hidden></pre>' + ${JSON.stringify(dock)})
       .replace('<div id="anim-bar" class="vp-anim-bar">', '<div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animationsposition">')
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
+      .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
       .replace('  if (mixer && isPlaying) mixer.update(dt);', ${JSON.stringify(timelineUpdate)})
       .replace('</body>', '<script type="module">' + ${JSON.stringify(workbench)} + '</script></body>')
       .replace('    await window.loadDemo3D();', ${JSON.stringify(startupLoad)}));
@@ -82,10 +107,22 @@ import { askCodex, chatJobs } from ${JSON.stringify(chatModule)};`);
     const url = new URL(req.url`);
     replace("    const args = buildCharpipeArgs(body);", `    if (closing) return sendJson(res, 503, { error: 'Studio is closing' });
     const args = buildCharpipeArgs(body);`);
-    replace("    if (req.method === 'POST' && pathname === '/api/run') {", `    if (req.method === 'POST' && pathname === '/api/neo-chat') {
+    replace("    if (req.method === 'POST' && pathname === '/api/run') {", `    if ((req.method === 'GET' || req.method === 'POST') &&
+        (pathname === '/api/neo-reference' || pathname === '/api/neo-export')) {
+      try {
+        return await transfer(req,res,url,pathname === '/api/neo-export' ? scanAssets() : null);
+      } catch (error) {
+        if (res.headersSent) return res.destroy();
+        return sendJson(res, 400, { error: error.message });
+      }
+    }
+
+    if (req.method === 'POST' && pathname === '/api/neo-chat') {
       if (closing) return sendJson(res, 503, { error: 'Neo3D Builder wird beendet.' });
       try {
-        const answer = await askCodex(JSON.parse(await readBody(req)), resolve(REPO_ROOT, '../data'));
+        const body = JSON.parse(await readBody(req));
+        const ref = body.reference ? await activeReference() : null;
+        const answer = await askCodex(body, resolve(REPO_ROOT, '../data'), ref?.file);
         return sendJson(res, 200, { answer });
       } catch (error) {
         return sendJson(res, 400, { error: error.message });

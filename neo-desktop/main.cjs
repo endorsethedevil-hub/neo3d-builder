@@ -132,6 +132,12 @@ async function start() {
     callback({ requestHeaders: { ...details.requestHeaders, 'X-N30-Session': token } });
   });
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  session.defaultSession.on('will-download', (_event, item) => {
+    if (!item.getURL().startsWith('blob:' + origin + '/')) return;
+    const exports = path.join(root,'exports');
+    mkdirSync(exports,{recursive:true});
+    item.setSaveDialogOptions({ defaultPath:path.join(exports,path.basename(item.getFilename())) });
+  });
   window = new BrowserWindow({
     title: 'Neo3D Builder', icon, width: 1440, height: 900, minWidth: 850, minHeight: 540,
     backgroundColor: '#1b1e21', show: false, autoHideMenuBar: true,
