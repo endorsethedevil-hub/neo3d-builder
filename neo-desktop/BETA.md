@@ -43,3 +43,7 @@ In **Settings → Local Dependencies**, select **Install Local Dependencies** to
 ## FaceForge → SkinTokens
 
 In **S3 → FaceForge → SkinTokens**, display the rigged project GLB, choose its posed Blender file, and select **Bake Face & Recalculate Weights**. Start the Blender scene from the same GLB and keep vertex order and the world-space neutral pose. Name the posed mesh **FaceForge Source**. Add a **neutral** timeline marker and name the other markers after their target shapes. The first run downloads the pinned CaptureForge checkout locally. Blender bakes the marked poses and SkinTokens immediately weights the baked GLB. The project output folder contains both the baked and reweighted GLBs, and the viewport opens the weighted result. The separate SkinTokens action is available to retry a weight calculation on the baked GLB.
+
+## S6 Action Graph
+
+Load a clip with **Load Animation** and select a track in the lower graph. Use **Play**, **Pause**, **Stop**, and the playhead to inspect keyframe curves. Select **Export → Export GLB Current Animation** to write the selected clip with the model, including its mesh and armature. [S6 integration plan](../docs/superpowers/plans/s6-animation-graph.md)

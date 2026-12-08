@@ -856,7 +856,7 @@ function attachClips(clips) {
   activeClips = clips;
   mixer = new THREE.AnimationMixer(activeRoot);
   const sel = document.getElementById('clip-select');
-  sel.innerHTML = clips.map((c, i) => `<option value="${i}">${c.name || 'clip_' + i} (${c.duration.toFixed(2)}s)</option>`).join('');
+  sel.replaceChildren(...clips.map((clip,i) => new Option(`${clip.name || 'clip_' + i} (${clip.duration.toFixed(2)}s)`,i)));
   const idleIdx = clips.findIndex((c) => /idle/i.test(c.name || ''));
   if (idleIdx >= 0) sel.value = String(idleIdx);
   document.getElementById('anim-bar').classList.add('show');
@@ -1153,14 +1153,14 @@ window.loadDemo3D = async () => {
 async function loadAssets() {
   assetCache = await fetch('/api/assets').then((r) => r.json());
   const vsSel = document.getElementById('viewset-select');
-  vsSel.innerHTML = assetCache.viewSets.map((v, i) => `<option value="${i}">${v.name}</option>`).join('');
+  vsSel.replaceChildren(...assetCache.viewSets.map((view,i) => new Option(view.name,i)));
   window.renderViewSet();
 
   const pSel = document.getElementById('s1-prompt');
-  pSel.innerHTML = assetCache.prompts.map((p) => `<option value="${p}">${p}</option>`).join('');
+  pSel.replaceChildren(...assetCache.prompts.map(prompt => new Option(prompt,prompt)));
 
   const gSel = document.getElementById('glb-select');
-  gSel.innerHTML = assetCache.glbs.map((g) => `<option value="${g.url}">${g.name} (${(g.bytes / 1024).toFixed(0)} KB)</option>`).join('');
+  gSel.replaceChildren(...assetCache.glbs.map(model => new Option(`${model.name} (${(model.bytes / 1024).toFixed(0)} KB)`,model.url)));
   if (assetCache.glbs.length > 0 && !activeRoot) {
     await window.loadDemo3D();
   }

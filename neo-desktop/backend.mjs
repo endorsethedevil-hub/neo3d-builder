@@ -13,7 +13,7 @@ const preferences = resolve('../data/viewer.json');
 const startupModel = existsSync(preferences) ? JSON.parse(readFileSync(preferences, 'utf8')).startupModel : '';
 const theme = readFileSync(new URL('./workbench.css', import.meta.url), 'utf8');
 const { title } = JSON.parse(readFileSync(new URL('./version.json', import.meta.url), 'utf8'));
-const workbench = readFileSync(new URL('./workbench.js', import.meta.url), 'utf8');
+const workbench = ['workbench.js','action-graph.js'].map(file => readFileSync(new URL(file,import.meta.url),'utf8')).join('\n');
 const viewportModule = fileURLToPath(new URL('./viewport-display.mjs', import.meta.url));
 const oldWireButton = '<button id="btn-wire" class="vp-btn" onclick="toggleWireframe()">Wireframe</button>';
 const viewportButtons = `<button id="btn-shaded" class="vp-btn on" aria-pressed="true" title="Show the model’s surface materials">Shaded</button>
@@ -24,6 +24,10 @@ const oldWireOverlays = String.raw`  for \(const obj of meshes\) \{[\s\S]*?\r?\n
 const oldWireToggle = String.raw`window\.toggleWireframe = \(\) => \{[\s\S]*?\r?\n\};\r?\n`;
 const timeline = `const neoTimeline = document.getElementById('neo-timeline');
 let exportNodes;
+window.neoAnimationView = () => ({
+  clip:activeClips[Number(document.getElementById('clip-select').value)],
+  playing:Boolean(activeAction && isPlaying), time:activeAction?.time ?? 0
+});
 window.neoCurrentClip = () => {
   const clip = activeClips[Number(document.getElementById('clip-select').value)];
   if (!clip || !activeRoot) return null;
@@ -43,14 +47,19 @@ window.neoCurrentClip = () => {
   return {name:clip.name,tracks};
 };
 neoTimeline.addEventListener('input', () => {
-  if (!activeAction && activeClips.length) window.playSelectedClip();
+  if (!activeAction && activeClips.length) {
+    window.playSelectedClip();
+    if (activeAction) window.togglePlay();
+  }
   if (!activeAction || !mixer) return;
-  activeAction.time = Number(neoTimeline.value) * activeAction.getClip().duration;
+  const duration = activeAction.getClip().duration;
+  activeAction.time = Math.min(Number(neoTimeline.value) * duration,Math.max(0,duration - 0.000001));
   mixer.update(0);
 });
 window.playSelectedClip =`;
 const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
-  if (activeAction) neoTimeline.value = activeAction.time / activeAction.getClip().duration;`;
+  neoTimeline.value = activeAction?.getClip().duration > 0 ? activeAction.time / activeAction.getClip().duration : 0;
+  window.neoActionTick?.();`;
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const animationModule = new URL('./animation.mjs', import.meta.url).href;
@@ -147,6 +156,28 @@ function pickProjectFolder(defaultPath) {
 globalThis.neoPickProjectFolder = pickProjectFolder;
 const originalDoctorTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>`;
 const settingsTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')">Settings</button>`;
+const actionTab = `<button class="tab" data-tab="s6" onclick="switchTab('s6')">S6 Action Graph</button>`;
+const actionPane = `<section id="pane-s6" class="pane">
+      <div class="card">
+        <div class="card-title">Action Graph</div>
+        <p class="muted">Inspect the selected clip and export it with the model.</p>
+        <button type="button" class="btn" id="neo-action-load">Load Animation</button>
+      </div>
+    </section>`;
+const actionGraph = `<section id="neo-action-graph" class="neo-action-graph" aria-label="Animation graph" hidden>
+      <div class="neo-action-toolbar">
+        <button id="neo-action-play" class="vp-btn" type="button" disabled>Play</button>
+        <button id="neo-action-stop" class="vp-btn" type="button" disabled>Stop</button>
+        <select id="neo-action-track" class="vp-select" aria-label="Animation track" disabled></select>
+        <span id="neo-action-clip" role="status">Load an animation to begin.</span>
+        <span id="neo-action-time"></span>
+      </div>
+      <div class="neo-action-plot">
+        <canvas id="neo-action-curve" aria-label="Keyframe values by time"></canvas>
+        <span id="neo-action-playhead" aria-hidden="true" hidden></span>
+      </div>
+      <input id="neo-action-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Scrub animation" disabled>
+    </section>`;
 const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Load Reference</button>`;
 const referenceDock = `<section class="pane" id="pane-s0">
   <div class="card">
@@ -307,6 +338,9 @@ const server = createServer(async (req, res) => {`);
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
       .replace('>S4 Mixamo</button>', '>S4 Animation</button>')
+      .replace('>S5 Repair</button>', '>S5 Repair</button>' + ${JSON.stringify(actionTab)})
+      .replace('</aside>', ${JSON.stringify(actionPane)} + '</aside>')
+      .replace('<section class="console">', ${JSON.stringify(actionGraph)} + '<section class="console">')
       .replace(new RegExp(${JSON.stringify(repairFields)}), ${JSON.stringify(repairControls)})
       .replace('Apply changes (unchecked = dry-run)', 'Save a repaired GLB (unchecked = dry run)')
       .replace('window.runStage5 = (action)', 'window.runLegacyStage5 = (action)')
@@ -321,7 +355,7 @@ const server = createServer(async (req, res) => {`);
       .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly || file.name.toLowerCase().endsWith('.fbx')) { window.dispatchEvent(new CustomEvent(animOnly ? 'neo-fbx-animation-request' : 'neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
       .replace('  if (!activeRoot || !clips.length) return;', '  if (!activeRoot || !clips.length) return; mixer?.stopAllAction();')
       .replace('  activeRoot = gltf.scene;', '  activeRoot = gltf.scene; exportNodes = gltf.parser.associations; window.neoFaceRoot = activeRoot;')
-      .replace('  activeClips = clips;', "  activeClips = clips; window.dispatchEvent(new Event('neo-clips-loaded'));")
+      .replace("  document.getElementById('anim-bar').classList.add('show');", "  document.getElementById('anim-bar').classList.add('show'); queueMicrotask(() => window.dispatchEvent(new Event('neo-clips-loaded')));")
       .replace('window.loadSelectedGlb =', "window.neoPlayFbxClip = async (url,target) => { const gltf = await gltfLoader.loadAsync(url); if (window.neoModel !== target) return false; if (!gltf.animations.length) throw new Error('The imported file contains no animation clip.'); attachClips(gltf.animations); return true; }; window.loadSelectedGlb =")
       .replace('    loadGlbUrl(URL.createObjectURL(file), file.name, false);', "    window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file}));")
       .replace('<div class="console-head">', '<div class="console-head">' + ${JSON.stringify(dockTabs)})

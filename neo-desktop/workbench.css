@@ -80,3 +80,17 @@
 .neo-animation-meter { display:flex; align-items:center; gap:9px; font-variant-numeric:tabular-nums; }
 .neo-animation-meter[hidden] { display:none; }
 .neo-animation-meter progress { flex:1; min-width:0; accent-color:#70aadc; }
+
+.app:has(#neo-action-graph:not([hidden])) { grid-template-rows:37px minmax(0,1fr) clamp(165px,28vh,245px); }
+.app:has(#neo-action-graph:not([hidden])) .console { display:none !important; }
+.neo-action-graph { grid-area:3 / 1 / 4 / 2; min-width:0; display:grid;
+  grid-template-rows:auto minmax(0,1fr) auto; gap:4px; background:#202326;
+  border-top:1px solid var(--border); padding:6px 9px; }
+.neo-action-toolbar { display:flex; align-items:center; gap:6px; min-width:0; }
+#neo-action-track { max-width:min(38%,340px); }
+#neo-action-clip { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
+#neo-action-time { margin-left:auto; white-space:nowrap; font:11px monospace; color:var(--muted); }
+.neo-action-plot { position:relative; min-height:0; background:#181c20; overflow:hidden; }
+#neo-action-curve { display:block; width:100%; height:100%; cursor:crosshair; }
+#neo-action-playhead { position:absolute; top:8px; bottom:22px; width:1px; background:var(--blue); pointer-events:none; }
+#neo-action-scrub { width:calc(100% - 54px); margin:0 12px 0 42px; accent-color:var(--accent); }
