@@ -49,6 +49,11 @@
 .neo-has-reference #pane-doctor > .card:first-child .tag { display:none; }
 #neo-reference-preview { width:100%; max-height:310px; object-fit:contain; background:var(--bg); }
 #neo-reference-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+#neo-process-confirm { width:min(440px,90vw); padding:16px; background:var(--panel); color:var(--text); border:1px solid var(--border); }
+#neo-process-confirm::backdrop { background:#08090bc7; }
+#neo-process-confirm h2 { font-size:16px; margin:0 0 10px; }
+#neo-process-confirm p { color:var(--muted); font-size:13px; line-height:1.55; }
+#neo-start-process:disabled { opacity:.55; cursor:default; }
 .neo-export { position:relative; }
 .neo-export summary { cursor:pointer; padding:4px 8px; }
 .neo-export-options { position:absolute; top:calc(100% + 4px); left:0; z-index:8; min-width:155px;

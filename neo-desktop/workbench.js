@@ -77,10 +77,41 @@ const referencePreview = document.getElementById('neo-reference-preview');
 const referenceStatus = document.getElementById('neo-reference-status');
 const referenceButtons = document.querySelectorAll('[data-reference-picker]');
 const referenceEndpoint = '/api/neo-reference';
+const processButton = document.getElementById('neo-start-process');
+const processConfirm = document.getElementById('neo-process-confirm');
+let processing = false;
 window.switchTab('s0');
+
+function openProcess() {
+  window.switchTab('s0');
+  if (!reference) {
+    referenceStatus.textContent = 'Wähle zuerst ein Referenzbild aus.';
+  } else if (!processing && !processConfirm.open) {
+    processConfirm.returnValue = 'cancel';
+    processConfirm.showModal();
+  }
+}
+processButton.addEventListener('click',openProcess);
+function processEnded() {
+  processing = false;
+  processButton.disabled = !reference;
+}
+window.addEventListener('neo-process-ended',processEnded);
+processConfirm.addEventListener('close',async () => {
+  if (processConfirm.returnValue !== 'start' || !reference || processing) return;
+  processing = true;
+  processButton.disabled = true;
+  selectDock('jobs');
+  try { await window.runAction('process',{ reference:reference.path, approved:true }); }
+  catch (error) {
+    referenceStatus.textContent = error.message;
+    processEnded();
+  }
+});
 
 function showReference(ref) {
   reference = ref;
+  processButton.disabled = !ref || processing;
   document.body.classList.toggle('neo-has-reference',Boolean(ref));
   if (!ref) return;
   referencePreview.src = '/files/' + ref.path;
@@ -182,6 +213,11 @@ form.addEventListener('submit', async event => {
   const active = providers.find(provider => provider.id === selected);
   const conversation = conversations.get(selected);
   const question = input.value.trim();
+  if (/^start\s+process[.!]?$/i.test(question)) {
+    input.value = '';
+    openProcess();
+    return;
+  }
   if (!active || conversation.busy || !question) return;
   conversation.busy = true;
   conversation.draft = '';

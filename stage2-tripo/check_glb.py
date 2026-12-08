@@ -34,7 +34,7 @@ def load_glb(path: str) -> tuple[dict, str]:
     return gltf, hashlib.sha256(data).hexdigest()
 
 
-def check_glb(path: str, max_tris: int = 22000, allow_unrigged: bool = False) -> dict:
+def check_glb(path: str, max_tris: int = 22000, allow_unrigged: bool = False, allow_sockets: bool = False) -> dict:
     g, sha = load_glb(path)
     names = [n.get("name", "") for n in g.get("nodes", [])]
     bones = set()
@@ -43,7 +43,8 @@ def check_glb(path: str, max_tris: int = 22000, allow_unrigged: bool = False) ->
             bones.add(names[j])
     short = {b.split(":")[-1] for b in bones}
     missing = [b for b in MAIN_BONES if b not in short]
-    prefixed = all(b.startswith("mixamorig") for b in bones) if bones else False
+    deform_bones = {b for b in bones if not (allow_sockets and b.startswith("socket_"))}
+    prefixed = bool(deform_bones) and all(b.startswith("mixamorig") for b in deform_bones)
     tris = 0
     for m in g.get("meshes", []):
         for p in m["primitives"]:
@@ -78,12 +79,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="Validate raw Tripo GLB output")
     ap.add_argument("--max-tris", type=int, default=22000, help="Maximum allowed triangle count (default: 22000)")
     ap.add_argument("--allow-unrigged", action="store_true", help="Skip Mixamo bone check (for props)")
+    ap.add_argument("--allow-sockets", action="store_true", help="Allow attachment joints added by Blender refinement")
     ap.add_argument("files", nargs="+", help="GLB files to inspect")
     args = ap.parse_args()
 
     any_fail = False
     for p in args.files:
-        res = check_glb(p, max_tris=args.max_tris, allow_unrigged=args.allow_unrigged)
+        res = check_glb(p, max_tris=args.max_tris, allow_unrigged=args.allow_unrigged, allow_sockets=args.allow_sockets)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         if not res["pass"]:
             any_fail = True

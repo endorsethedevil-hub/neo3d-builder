@@ -1,5 +1,5 @@
 import { registerHooks } from 'node:module';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 
@@ -20,6 +20,7 @@ const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
   if (activeAction) neoTimeline.value = activeAction.time / activeAction.getClip().duration;`;
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
+const workflowModule = new URL('./process.mjs', import.meta.url);
 const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Referenz laden</button>`;
 const referenceDock = `<section class="pane" id="pane-s0">
   <div class="card">
@@ -27,6 +28,15 @@ const referenceDock = `<section class="pane" id="pane-s0">
     <button class="btn primary" type="button" data-reference-picker>Bild auswählen</button>
     <img id="neo-reference-preview" hidden alt="Aktive Referenz">
     <div id="neo-reference-status" role="status">PNG, JPEG oder WebP · bis 20 MB</div>
+    <button id="neo-start-process" class="btn primary" type="button" disabled>Start Process</button>
+    <dialog id="neo-process-confirm">
+      <form method="dialog">
+        <h2>Charakterlauf starten?</h2>
+        <p>Vier Referenzansichten mit Codex, ein HD-Modell mit Tripo, Mixamo-Rig und lokale Blender-Aufbereitung.</p>
+        <p>Codex nutzt dein ChatGPT-Kontingent. Tripo berechnet nach aktueller Liste 15 Credits für HD H3.1, 20 Credits für das Rigging und zusätzliche Credits für die Textur. Der genaue Gesamtpreis hängt vom Tarif ab.</p>
+        <div class="row"><button class="btn" value="cancel" autofocus>Abbrechen</button><button class="btn primary" value="start">Kosten bestätigen und starten</button></div>
+      </form>
+    </dialog>
   </div>
 </section>`;
 const exportMenu = `<details class="neo-export">
@@ -58,6 +68,15 @@ const startupLoad = `
     } else {
       await window.loadDemo3D();
     }`;
+const loadFinishedModel = `      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();
+      if (action === 'process') {
+        const model = d.exitCode === 0 && assetCache.glbs.find(item => item.name === res.output);
+        if (model) {
+          document.getElementById('glb-select').value = model.url;
+          loadGlbUrl(model.url,model.name);
+        }
+        window.dispatchEvent(new Event('neo-process-ended'));
+      }`;
 process.env.CHARPIPE_MCP_RUNNER = tripoRunner;
 
 const entry = pathToFileURL(resolve('ui/server.mjs')).href;
@@ -77,7 +96,11 @@ registerHooks({
     replace("const PORT = Number(opt.port) || 4173;", "const PORT = 0;");
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
-import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
+import { transfer, activeReference } from ${JSON.stringify(transferModule)};
+import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
+    replace("function startJob(charpipeArgs) {", "function startJob(charpipeArgs, entry = CHARPIPE_BIN, label = '') {");
+    replace("const cmdDisplay = `node bin/charpipe.mjs ${charpipeArgs.join(' ')}`;", "const cmdDisplay = label || 'node bin/charpipe.mjs ' + charpipeArgs.join(' ');");
+    replace("[CHARPIPE_BIN, ...charpipeArgs]", "[entry, ...charpipeArgs]");
     replace("        : 'auto';", `        : ${JSON.stringify(tripoRunner)};`);
     replace("  res.end(readFileSync(fullPath));", `  if (fullPath === UI_HTML) {
     const markup = readFileSync(fullPath, 'utf8');
@@ -95,6 +118,10 @@ import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
       .replace('<div id="anim-bar" class="vp-anim-bar">', '<div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animationsposition">')
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
       .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
+      .replace("  stopBtn.style.display = 'inline-flex';", "  stopBtn.style.display = action === 'process' ? 'none' : 'inline-flex';")
+      .replace("    loadAssets().then(() => {", "    loadAssets().finally(() => {")
+      .replace("      if (action === 'demo' && d.exitCode === 0) window.loadDemo3D();", ${JSON.stringify(loadFinishedModel)})
+      .replace("    st.textContent = 'ERROR';", "    st.textContent = 'ERROR'; if (action === 'process') window.dispatchEvent(new Event('neo-process-ended'));")
       .replace('  if (mixer && isPlaying) mixer.update(dt);', ${JSON.stringify(timelineUpdate)})
       .replace('</body>', '<script type="module">' + ${JSON.stringify(workbench)} + '</script></body>')
       .replace('    await window.loadDemo3D();', ${JSON.stringify(startupLoad)}));
@@ -106,7 +133,25 @@ import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
     }
     const url = new URL(req.url`);
     replace("    const args = buildCharpipeArgs(body);", `    if (closing) return sendJson(res, 503, { error: 'Studio is closing' });
+    if (body.action === 'process') {
+      if (body.params?.approved !== true) return sendJson(res, 400, { error: 'Kostenfreigabe erforderlich.' });
+      const ref = await activeReference();
+      if (!ref || body.params.reference !== ref.path) return sendJson(res, 400, { error: 'Die Referenz fehlt oder wurde gewechselt.' });
+      if ([...jobs.values()].some(job => job.status === 'running')) return sendJson(res, 409, { error: 'Ein Pipeline-Auftrag ist bereits aktiv.' });
+      const paths = processPaths(ref.name,ref.file);
+      const info = startJob([ref.name,ref.file],${JSON.stringify(fileURLToPath(workflowModule))},'Start Process · '+paths.project);
+      processJob = info.id;
+      return sendJson(res,200,{...info,output:paths.output.split('\\\\').join('/')});
+    }
     const args = buildCharpipeArgs(body);`);
+    replace("    const info = startJob(args);", `    if (jobs.get(processJob)?.status === 'running') {
+      return sendJson(res,409,{ error:'Der Charakterlauf ist aktiv. Warte, bis er abgeschlossen ist.' });
+    }
+    const info = startJob(args);`);
+    replace("      if (job && job.status === 'running') {", `      if (id === processJob && job?.status === 'running') {
+        return sendJson(res,409,{ error:'Der Auftrag kann bei Tripo bereits laufen und wird weiter überwacht.' });
+      }
+      if (job && job.status === 'running') {`);
     replace("    if (req.method === 'POST' && pathname === '/api/run') {", `    if ((req.method === 'GET' || req.method === 'POST') &&
         (pathname === '/api/neo-reference' || pathname === '/api/neo-export')) {
       try {
@@ -135,6 +180,7 @@ import { transfer, activeReference } from ${JSON.stringify(transferModule)};`);
 
     if (req.method === 'POST' && pathname === '/api/run') {`);
     replace("server.listen(PORT, HOST, () => {", `let closing = false;
+let processJob;
 process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
