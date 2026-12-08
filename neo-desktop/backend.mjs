@@ -50,8 +50,21 @@ const timelineUpdate = `  if (mixer && isPlaying) mixer.update(dt);
 const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const animationModule = new URL('./animation.mjs', import.meta.url).href;
+const skinModule = new URL('./skintokens.mjs', import.meta.url).href;
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
+const refineBoundary = String.raw`(<button class="btn primary" onclick="runStage3\(\)"[^>]*>[^<]+<\/button>\s*<\/div>)`;
+const refineTools = `
+      <div class="card">
+        <div class="card-title">Skin Weights</div>
+        <button id="neo-skin-run" class="btn" disabled>Recalculate with SkinTokens</button>
+        <p id="neo-skin-status" class="muted" role="status">Checking local SkinTokens setup…</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Face Shapes</div>
+        <p class="muted">Preview morph targets from an imported GLB, including OmniFaceRig results. Meta has not released a runner for custom meshes.</p>
+        <div id="neo-face-targets"></div>
+      </div>`;
 let folderRequest;
 process.on('message',message => {
   if (message?.type !== 'project-folder-result' || message.id !== folderRequest?.id) return;
@@ -182,6 +195,7 @@ registerHooks({
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
 import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(animationModule)};
+import { skinStatus, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
 import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
@@ -229,13 +243,14 @@ const server = createServer(async (req, res) => {`);
       .replace('<span data-i18n="env_checks_title">Local Environment Doctor</span>', '<span>Environment and Connections</span>')
       .replace('<section id="pane-doctor"', ${JSON.stringify(referenceDock)} + '<section id="pane-doctor"')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
+      .replace(new RegExp(${JSON.stringify(refineBoundary)}), '$1' + ${JSON.stringify(refineTools)})
       .replace('+ Open GLB', 'Import GLB')
       .replace('<label>Input Rigged GLB (Stage 2 output)', '<div id="neo-import-status" class="muted" role="status"></div><label>Input GLB (Stage 2 Output)')
       .replace('id="glb-file-input" type="file" accept=".glb,.gltf"', 'id="glb-file-input" type="file" accept=".glb"')
       .replace('id="anim-file-input" type="file" accept=".glb,.gltf"', 'id="anim-file-input" type="file" accept=".glb,.gltf,.fbx"')
       .replace('  const url = URL.createObjectURL(file);', "  if (!animOnly || file.name.toLowerCase().endsWith('.fbx')) { window.dispatchEvent(new CustomEvent(animOnly ? 'neo-fbx-animation-request' : 'neo-glb-import-request',{detail:file})); ev.target.value = ''; return; } const url = URL.createObjectURL(file);")
       .replace('  if (!activeRoot || !clips.length) return;', '  if (!activeRoot || !clips.length) return; mixer?.stopAllAction();')
-      .replace('  activeRoot = gltf.scene;', '  activeRoot = gltf.scene; exportNodes = gltf.parser.associations;')
+      .replace('  activeRoot = gltf.scene;', '  activeRoot = gltf.scene; exportNodes = gltf.parser.associations; window.neoFaceRoot = activeRoot;')
       .replace('  activeClips = clips;', "  activeClips = clips; window.dispatchEvent(new Event('neo-clips-loaded'));")
       .replace('window.loadSelectedGlb =', "window.neoPlayFbxClip = async (url,target) => { const gltf = await gltfLoader.loadAsync(url); if (window.neoModel !== target) return false; if (!gltf.animations.length) throw new Error('The imported file contains no animation clip.'); attachClips(gltf.animations); return true; }; window.loadSelectedGlb =")
       .replace('    loadGlbUrl(URL.createObjectURL(file), file.name, false);', "    window.dispatchEvent(new CustomEvent('neo-glb-import-request',{detail:file}));")
@@ -306,7 +321,7 @@ const server = createServer(async (req, res) => {`);
       try {
         let project;
         if (req.method === 'POST') {
-          if (closing || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
+          if (closing || skinJobs.size || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
           const selection = JSON.parse(await readBody(req));
           if (selection.pick === true) {
             const current = await activeProject();
@@ -326,6 +341,18 @@ const server = createServer(async (req, res) => {`);
       } catch (error) {
         if (res.headersSent) return res.destroy();
         return sendJson(res, 400, { error: error.message });
+      }
+    }
+
+    if (pathname === '/api/neo-skintokens') {
+      try {
+        if (req.method === 'GET') return sendJson(res,200,await skinStatus());
+        if (req.method === 'POST') {
+          if (closing || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
+          return sendJson(res,200,await startSkinning(url.searchParams.get('model'),await allAssets()));
+        }
+      } catch(error) {
+        return sendJson(res,400,{error:error.message});
       }
     }
 
@@ -367,7 +394,7 @@ process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
   const active = [...jobs.values()].filter(job => job.status === 'running');
-  Promise.allSettled([...chatJobs, ...animationJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
+  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
     server.close(() => process.disconnect());
     server.closeAllConnections();
   });

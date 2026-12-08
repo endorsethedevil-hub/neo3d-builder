@@ -1,4 +1,5 @@
 $ErrorActionPreference = 'Stop'
+$version = Get-Content -LiteralPath (Join-Path $PSScriptRoot 'version.json') -Raw | ConvertFrom-Json
 $repo = Split-Path -Parent $PSScriptRoot
 if ((Split-Path -Leaf $repo) -ne 'pipeline') { throw 'Clone this repository into a folder named pipeline.' }
 $install = Split-Path -Parent $repo
@@ -35,12 +36,13 @@ foreach ($mode in 'START','STOP','UPDATE') {
   @('@echo off',('start "" "%~dp0node_modules\electron\dist\electron.exe" "%~dp0desktop\main.cjs"'+$flag)) |
     Set-Content -LiteralPath (Join-Path $install "$mode.cmd") -Encoding ascii
 }
-$link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'N30BUILD3R.lnk'
+$shortcutName = if ($version.version -match '-beta\.') { $version.title } else { 'N30BUILD3R' }
+$link = Join-Path ([Environment]::GetFolderPath('Desktop')) ($shortcutName + '.lnk')
 $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
 $shortcut.TargetPath = $electron
 $shortcut.Arguments = '"'+$launcher+'"'
 $shortcut.WorkingDirectory = $install
-$shortcut.Description = 'N30BUILD3R (NeoBuilder)'
+$shortcut.Description = $version.title + ' (NeoBuilder)'
 $icon = Join-Path $desktopSupport 'N30.ico'
 if (Test-Path -LiteralPath $icon) { $shortcut.IconLocation = $icon+',0' }
 $shortcut.Save()

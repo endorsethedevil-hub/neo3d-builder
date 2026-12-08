@@ -1,14 +1,31 @@
 const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
 
-export function exportGlb(model, clip) {
+export function readGlb(model) {
   if (model.length < 20 || model.toString('ascii', 0, 4) !== 'glTF' ||
       model.readUInt32LE(4) !== 2 || model.readUInt32LE(8) !== model.length ||
       model.readUInt32LE(16) !== JSON_CHUNK) throw new Error('Open a valid GLB model first.');
   const jsonEnd = 20 + model.readUInt32LE(12);
   const gltf = JSON.parse(model.toString('utf8', 20, jsonEnd));
-  delete gltf.animations;
   const tail = model.subarray(jsonEnd);
+  return {gltf,tail};
+}
+
+export function writeGlb(model, gltf, chunks) {
+  const json = Buffer.from(JSON.stringify(gltf));
+  const padded = Math.ceil(json.length / 4) * 4;
+  const header = Buffer.alloc(20 + padded, 0x20);
+  model.copy(header, 0, 0, 8);
+  header.writeUInt32LE(header.length + chunks.reduce((size, chunk) => size + chunk.length, 0), 8);
+  header.writeUInt32LE(padded, 12);
+  header.writeUInt32LE(JSON_CHUNK, 16);
+  json.copy(header, 20);
+  return Buffer.concat([header, ...chunks]);
+}
+
+export function exportGlb(model, clip) {
+  const {gltf,tail} = readGlb(model);
+  delete gltf.animations;
   let chunks = [tail];
   if (clip) {
     const binary = tail.length >= 8 && tail.readUInt32LE(4) === BIN_CHUNK;
@@ -63,13 +80,5 @@ export function exportGlb(model, clip) {
     header.writeUInt32LE(BIN_CHUNK, 4);
     chunks = [header, ...parts, tail.subarray(binEnd)];
   }
-  const json = Buffer.from(JSON.stringify(gltf));
-  const padded = Math.ceil(json.length / 4) * 4;
-  const header = Buffer.alloc(20 + padded, 0x20);
-  model.copy(header, 0, 0, 8);
-  header.writeUInt32LE(header.length + chunks.reduce((size, chunk) => size + chunk.length, 0), 8);
-  header.writeUInt32LE(padded, 12);
-  header.writeUInt32LE(JSON_CHUNK, 16);
-  json.copy(header, 20);
-  return Buffer.concat([header, ...chunks]);
+  return writeGlb(model, gltf, chunks);
 }

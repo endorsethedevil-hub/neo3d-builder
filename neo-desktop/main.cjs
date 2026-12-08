@@ -3,7 +3,7 @@ const { spawn, fork, execFileSync } = require('node:child_process');
 const { mkdirSync, appendFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, writeFileSync, renameSync, rmSync } = require('node:fs');
 const { randomBytes } = require('node:crypto');
 const path = require('node:path');
-const { title } = require('./version.json');
+const { title, version } = require('./version.json');
 
 const root = path.resolve(__dirname, '../..');
 const repo = path.join(root, 'pipeline');
@@ -23,7 +23,7 @@ app.setName('N30BUILD3R');
 app.commandLine.appendSwitch('lang','en-US');
 app.setPath('userData', data);
 app.setPath('sessionData', data);
-app.setAppUserModelId('NEOCRONOMICON.N30Build');
+app.setAppUserModelId(version.includes('-beta.') ? 'NEOCRONOMICON.N30Build.Beta' : 'NEOCRONOMICON.N30Build');
 
 function record(message) {
   appendFileSync(log, `${new Date().toISOString()} ${message}\n`);

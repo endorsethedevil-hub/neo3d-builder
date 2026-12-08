@@ -263,6 +263,7 @@ function applyProjectFields(active) {
 
 async function updateProject(data,changed) {
   project = data.project;
+  updateSkinControls();
   projectSelect.replaceChildren(new Option('Select a project',''),
     ...data.projects.map(({id,name,folder}) => {
       const duplicate = data.projects.some(item => item.id !== id && item.name === name);
@@ -431,6 +432,86 @@ window.addEventListener('neo-fbx-animation-request', async ({detail:file}) => {
     animationStatus.textContent = error.message;
   } finally {
     animationInput.disabled = false;
+  }
+});
+
+const skinButton = document.getElementById('neo-skin-run');
+const skinStatus = document.getElementById('neo-skin-status');
+let skinReady = false;
+let skinRunning = false;
+let skinResult = '';
+
+function updateSkinControls() {
+  const url = window.neoModel?.url ?? '';
+  const hasModel = project && url.startsWith('/files/projects/'+encodeURIComponent(project.id)+'/');
+  skinButton.disabled = !skinReady || skinRunning || !hasModel;
+  skinStatus.textContent = skinRunning ? 'Recalculating skin weights locally…' :
+    skinResult || (!skinReady ? 'Local SkinTokens and CUDA setup required.' :
+      hasModel ? 'Uses the displayed model and saves a separate GLB in this project.' :
+      'Load a rigged GLB from the active S0 project.');
+}
+
+fetch('/api/neo-skintokens').then(response => response.json()).then(({ready}) => {
+  skinReady = Boolean(ready);
+  updateSkinControls();
+}).catch(updateSkinControls);
+window.addEventListener('neo-model-loaded', updateSkinControls);
+
+skinButton.addEventListener('click', async () => {
+  const target = window.neoModel;
+  const path = new URL(target.url,location.origin).pathname;
+  const params = new URLSearchParams({model:decodeURIComponent(path.slice('/files/'.length))});
+  skinRunning = true;
+  skinResult = '';
+  updateSkinControls();
+  try {
+    const response = await fetch('/api/neo-skintokens?'+params,{method:'POST'});
+    const candidate = await response.json();
+    if (!response.ok) throw new Error(candidate.error);
+    skinResult = 'Saved the reweighted GLB in the project output folder.';
+    if (window.neoModel === target) {
+      document.getElementById('s4-in').value = candidate.file;
+      window.dispatchEvent(new CustomEvent('neo-glb-imported',{detail:{path:candidate.name}}));
+    }
+  } catch (error) {
+    skinResult = error.message;
+  } finally {
+    skinRunning = false;
+    updateSkinControls();
+  }
+});
+
+const faceTargets = document.getElementById('neo-face-targets');
+window.addEventListener('neo-model-loaded', () => {
+  const targets = new Map();
+  if (window.neoModel) window.neoFaceRoot?.traverse(object => {
+    if (object.userData.isWireOverlay || object.userData.isSocketGizmo) return;
+    for (const [name,index] of Object.entries(object.morphTargetDictionary ?? {})) {
+      if (!object.morphTargetInfluences) continue;
+      if (!targets.has(name)) targets.set(name,[]);
+      targets.get(name).push({object,index});
+    }
+  });
+  faceTargets.replaceChildren();
+  if (!targets.size) {
+    faceTargets.textContent = 'The displayed model has no morph targets.';
+    return;
+  }
+  const priority = name => /jaw.?open|mouth.?corner|tongue.?out/i.test(name) ? 0 : 1;
+  for (const [name,bindings] of [...targets].sort(([a],[b]) => priority(a)-priority(b) || a.localeCompare(b))) {
+    const label = document.createElement('label');
+    label.textContent = name;
+    const slider = document.createElement('input');
+    slider.type = 'range';
+    slider.min = '0';
+    slider.max = '1';
+    slider.step = '0.01';
+    slider.value = bindings[0].object.morphTargetInfluences[bindings[0].index];
+    slider.addEventListener('input', () => {
+      for (const {object,index} of bindings) object.morphTargetInfluences[index] = Number(slider.value);
+    });
+    label.append(slider);
+    faceTargets.append(label);
   }
 });
 

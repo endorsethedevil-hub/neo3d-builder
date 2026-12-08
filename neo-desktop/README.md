@@ -9,13 +9,13 @@ The [1.1 Beta plan](BETA.md) describes the SkinTokens and face-rigging work. The
 Install Git, Node.js 24 with npm, Python, Blender and Codex CLI. Clone this fork into a dedicated installation directory with a checkout named `pipeline`, then run the installer once.
 
 ```powershell
-New-Item -ItemType Directory "$env:LOCALAPPDATA/N30BUILD3R"
-Set-Location "$env:LOCALAPPDATA/N30BUILD3R"
-git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
+New-Item -ItemType Directory "$env:LOCALAPPDATA/N30BUILD3R-Beta"
+Set-Location "$env:LOCALAPPDATA/N30BUILD3R-Beta"
+git clone --branch version/1.1-beta https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 & .\pipeline\neo-desktop\install.ps1
 ```
 
-Open **N30BUILD3R** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
+Open **N30BUILD3R 1.1 Beta** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
 
 Use **New Project Folder** in **S0** to open the Windows folder picker. You can create a folder there or select an existing one outside the Git checkout. The picker starts in the app's `projects` directory or the most recent project. Studio uses the selected folder for imports, generated views, intermediate files, and deliverables. Previously selected projects are available in the **Existing project** list. Existing files under the checkout's `workspace` remain available in the viewer.
 

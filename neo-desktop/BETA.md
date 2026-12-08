@@ -2,8 +2,8 @@
 
 | Placement | Operation | Input | Output |
 |---|---|---|---|
-| S3 Refine, after mesh changes and before GLB compression | Recalculate Skin Weights (SkinTokens) | Refined mesh in rest pose with the existing Mixamo armature | Project-local candidate with revised per-vertex weights |
-| S3 Refine, after mesh changes and skinning, before GLB compression | Face Shapes (OmniFaceRig when a runnable release is available) | Refined head, with separate mouth components where available | Named facial morph targets and any required mouth geometry |
+| S3 Refine, after mesh changes | Recalculate with SkinTokens | Displayed project GLB with the existing Mixamo armature | Project-local GLB candidate with revised per-vertex weights |
+| S3 Refine, after face geometry is finalized | Face Shapes | GLB with authored morph targets, including OmniFaceRig results | Viewport preview of individual expressions |
 | S4 Mixamo | Load body animation | The selected S3 result and an animation clip | A preview on the existing Mixamo rig |
 
 Use the final mesh topology for skinning and facial morph targets. Keep the current S0 through S5 sequence and stable project locations. Both S3 operations are optional. A character can continue to S4 with its original weights.
@@ -12,10 +12,12 @@ Use the final mesh topology for skinning and facial morph targets. Keep the curr
 
 The local Carnage test used the existing rig as conditioning and produced weights for 544,608 vertices. The saved Blender copy retained all 65 Mixamo joints, their hierarchy and rest transforms. SkinTokens conditioned on 52 weighted or structural joints. The other 13 remained in the original armature.
 
-The beta integration should apply verified weights to the existing mesh and armature. It should preserve the original surface materials and textures for a usable GLB. Keep the source as the comparison baseline and store the candidate in the active project. Require a local opt-in CUDA setup and verify the joint mapping, normalized vertex weights, unchanged topology, and shoulder, elbow, hand and hip deformation with the same Mixamo clip before adopting the candidate.
+Select the refined rigged character from the active S0 project and use **Recalculate with SkinTokens**. The app writes a separate GLB to the project's `output` folder, adds it to the viewport selector and pre-fills the S4 input. It copies the original GLB data and replaces only the skin attributes. This works with the optimized GLB and preserves compression, materials, textures, animation clips and morph targets. Compare each candidate against the source in the same Mixamo poses before adopting the weights.
+
+Use the [SkinTokens source](https://github.com/VAST-AI-Research/SkinTokens) at revision `273b691`. Set up its Python 3.11 virtual environment and CUDA-enabled PyTorch, install its dependencies with `transformers>=4.57,<5` and `scipy>=1.13,<1.17`, then run its checkpoint download. The app uses PyTorch SDPA on Windows and needs no separate FlashAttention installation or SkinTokens web server. The expected local directory is `data/skintokens/SkinTokens` under the beta installation. `N30_SKINTOKENS_HOME` can point to a compatible installation.
 
 ## Facial morph targets
 
 Start with `Jaw Open`, `Mouth Corner Left`, `Mouth Corner Right`, and `Tongue Out`. Keep controls for the left and right sides independent. A tongue shape requires actual tongue geometry. Fit any new mouth components to the head, then validate mouth closure, collisions and GLB morph-target playback alongside body animation.
 
-The public [Meta OmniFaceRig repository](https://github.com/facebookresearch/omnifacerig) currently provides generated assets and dataset validation. A runnable generator for custom meshes is required to enable that provider in NeoBuilder. Facial-shape generation is pending.
+Load an exported OmniFaceRig GLB to preview its named morph targets in **Face Shapes**. The public [Meta OmniFaceRig repository](https://github.com/facebookresearch/omnifacerig) currently provides generated assets and dataset validation. A runnable generator for custom meshes is required to enable facial-shape generation in NeoBuilder.
