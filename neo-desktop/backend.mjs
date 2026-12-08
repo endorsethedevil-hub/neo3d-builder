@@ -258,7 +258,7 @@ const server = createServer(async (req, res) => {`);
       .replace('<pre id="console-body" class="console-body"></pre>', '<pre id="console-body" class="console-body" hidden></pre>' + ${JSON.stringify(dock)})
       .replace('<div id="anim-bar" class="vp-anim-bar">', '<div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation position">')
       .replace('window.playSelectedClip =', ${JSON.stringify(timeline)})
-      .replace('async function loadGlbUrl(url, label, animOnly = false) {', 'let modelLoadId = 0; async function loadGlbUrl(url, label, animOnly = false) { const loadId = animOnly ? modelLoadId : ++modelLoadId;')
+      .replace('async function loadGlbUrl(url, label, animOnly = false) {', 'let modelLoadId = 0; async function loadGlbUrl(url, label, animOnly = false) { const loadId = animOnly ? modelLoadId : ++modelLoadId; if (!animOnly && activeRoot && window.neoModel?.url === url) return;')
       .replace('if (animOnly) attachClips(gltf.animations);', 'if (loadId !== modelLoadId) return; if (animOnly) attachClips(gltf.animations);')
       .replace('else inspectLoadedGltf(gltf, label);', "else { inspectLoadedGltf(gltf, label); window.neoModel = {url,label}; window.dispatchEvent(new Event('neo-model-loaded')); }")
       .replace("  stopBtn.style.display = 'inline-flex';", "  stopBtn.style.display = action === 'process' ? 'none' : 'inline-flex';")
@@ -358,6 +358,19 @@ const server = createServer(async (req, res) => {`);
 
     if (req.method === 'POST' && pathname === '/api/neo-animation-fbx') {
       if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
+      if (url.searchParams.get('progress') === '1') {
+        res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store'});
+        const send = event => { if (!res.destroyed) res.write(JSON.stringify(event)+'\\n'); };
+        try {
+          const result = await importFbx(req,url,await allAssets(),(percent,message) => send({percent,message}));
+          send({result});
+        } catch (error) {
+          send({error:error.message});
+        } finally {
+          res.end();
+        }
+        return;
+      }
       try {
         return sendJson(res,200,await importFbx(req,url,await allAssets()));
       } catch (error) {
