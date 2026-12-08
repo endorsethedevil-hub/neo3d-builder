@@ -20,7 +20,7 @@ The managed environment lives under `data/skintokens/managed`. An existing compa
 
 ## AnyMove
 
-**S4 Animation → Install AnyMove Demo** sets up the local CUDA environment and verifies the released Dragon assets. **Run Dragon Demo** processes the bundled two-view roar video. **Load Dragon MP4** accepts a compatible front-and-side Dragon video of at most 15 seconds and 450 frames. The source rig and reader are specific to the Dragon. The output folder contains the detected joints, motion data, and animated GLB. The viewport opens the GLB and uses its embedded animation. The workflow never calls a video generation service.
+**Settings → AnyMove → Install AnyMove** downloads the capture tools, Python and CUDA dependencies, the Dragon reader and rig assets, and the sample video. Setup builds the Dragon rig locally in Blender. In **S4 Animation**, **Run Dragon Demo** processes the bundled two-view roar video. **Load Dragon MP4** accepts a compatible front-and-side Dragon video of at most 15 seconds and 450 frames. The source rig and reader are specific to the Dragon. The output folder contains the detected joints, motion data, and animated GLB. The viewport opens the GLB and uses its embedded animation. The workflow never calls a video generation service.
 
 [AnyMove](https://github.com/bakboem/anymove) supplies the capture pipeline and demo assets. The demo remains in local app data and is fetched from the official release.
 

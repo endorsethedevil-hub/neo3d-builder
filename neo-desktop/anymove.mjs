@@ -41,10 +41,14 @@ async function isReady() {
   const file = join(root,'ready.json');
   if (!await exists(file)) return false;
   const installed = JSON.parse(await readFile(file,'utf8'));
-  return installed.revision === revision && installed.transformersVersion === transformersVersion;
+  if (installed.revision !== revision || installed.transformersVersion !== transformersVersion) return false;
+  const required = [python,join(root,'dinov2-config.json'),join(source,'mocap/solve.py'),
+    join(source,'assets/dragon/rigged/rigged.blend'),join(source,'assets/dragon/rigged/rig_info.json'),
+    ...demoAssets.map(([,file])=>join(source,file))];
+  return (await Promise.all(required.map(exists))).every(Boolean);
 }
 
-function report(message) { status = {running:true,message}; }
+function report(message) { status = {...status,running:true,message}; }
 
 async function command(binary,args,cwd,env = process.env) {
   try {
@@ -93,7 +97,7 @@ async function setup() {
   report('Building the bundled Dragon rig');
   const dragon = join(source,'assets/dragon');
   const rigEnv = {...process.env,MOCAP_CREATURE:dragon};
-  if (!await exists(join(dragon,'rigged/rigged.blend'))) {
+  if (!await exists(join(dragon,'rigged/rigged.blend')) || !await exists(join(dragon,'rigged/rig_info.json'))) {
     await blender(['-P','blender/prep_mesh.py','--',join(dragon,'model.glb'),'3',join(dragon,'prep'),'0','y'],rigEnv);
     await blender(['-P','blender/build_rig.py','--',join(dragon,'prep/static.blend'),join(dragon,'rig.json'),join(dragon,'rigged')],rigEnv);
   }
@@ -140,11 +144,11 @@ async function capture(bytes) {
 
 export function startAnyMove(mode, video) {
   if (active) throw new Error('An AnyMove job is already running.');
-  report('Starting AnyMove');
+  status = {mode,running:true,message:'Starting AnyMove'};
   const job = mode === 'setup' ? setup() : capture(video);
   active = job.then(
-    result => { status = {running:false,message:result ? 'Animation saved in the project output.' : 'AnyMove is ready.',result}; },
-    error => { status = {running:false,message:error.message,error:true}; }
+    result => { status = {mode,running:false,message:result ? 'Animation saved in the project output.' : 'AnyMove is ready.',result}; },
+    error => { status = {mode,running:false,message:error.message,error:true}; }
   ).finally(() => { anyMoveJobs.delete(active); active = undefined; });
   anyMoveJobs.add(active);
 }

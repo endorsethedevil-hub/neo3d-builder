@@ -580,6 +580,8 @@ window.addEventListener('neo-model-loaded', () => {
 });
 
 const anyMoveSetup = document.getElementById('neo-anymove-setup');
+const anyMoveSetupStatus = document.getElementById('neo-anymove-setup-status');
+const anyMoveSetupProgress = document.getElementById('neo-anymove-setup-progress');
 const anyMoveDemo = document.getElementById('neo-anymove-demo');
 const anyMoveVideo = document.getElementById('neo-anymove-video');
 const anyMoveStatus = document.getElementById('neo-anymove-status');
@@ -589,21 +591,25 @@ let anyMovePoll;
 let openAnyMoveResult = false;
 
 function updateAnyMoveControls() {
-  const {ready,running,message} = anyMoveState;
-  anyMoveSetup.disabled = ready || running;
+  const {ready,running,message,mode,error} = anyMoveState;
+  const installing = mode === 'setup' && running;
+  anyMoveSetup.disabled = ready === undefined || ready || running;
   anyMoveDemo.disabled = anyMoveVideo.disabled = !ready || running || !project;
-  anyMoveSetup.textContent = ready ? 'AnyMove Installed' : 'Install AnyMove Demo';
-  anyMoveProgress.hidden = !running;
-  anyMoveStatus.textContent = message || (ready
+  anyMoveSetup.textContent = ready ? 'AnyMove Installed' : error && mode === 'setup' ? 'Retry AnyMove Setup' : 'Install AnyMove';
+  anyMoveSetupProgress.hidden = !installing;
+  anyMoveSetupStatus.textContent = (mode === 'setup' && message) ||
+    (ready === undefined ? 'Checking installation…' : ready ? 'AnyMove is ready.' : 'Install the local AnyMove tools and Dragon assets.');
+  anyMoveProgress.hidden = !running || installing;
+  anyMoveStatus.textContent = (mode !== 'setup' && message) || (ready
     ? project ? 'Ready to capture the Dragon motion locally.' : 'Open an S0 project to save animations.'
-    : 'Install the demo files and local CUDA environment.');
+    : 'Install AnyMove in Settings.');
 }
 
 async function updateAnyMove(mode, file) {
   clearTimeout(anyMovePoll);
   if (mode) {
     openAnyMoveResult = mode !== 'setup';
-    anyMoveState = {...anyMoveState,running:true,message:'Starting AnyMove…'};
+    anyMoveState = {...anyMoveState,mode,running:true,message:'Starting AnyMove…'};
     updateAnyMoveControls();
   }
   try {
@@ -618,7 +624,8 @@ async function updateAnyMove(mode, file) {
     }
     if (state.running) anyMovePoll = setTimeout(updateAnyMove,1800);
   } catch(error) {
-    anyMoveState = {...anyMoveState,running:false,message:error.message};
+    anyMoveState = {...anyMoveState,ready:anyMoveState.ready ?? false,running:false,error:true,
+      mode:mode ?? anyMoveState.mode ?? 'setup',message:error.message};
   }
   updateAnyMoveControls();
 }

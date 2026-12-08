@@ -66,7 +66,6 @@ const anyMovePanel = `
         <div class="card-title">AnyMove · Video Motion Capture</div>
         <p class="muted">Uses the bundled Dragon rig and reader. Import a compatible front-and-side Dragon MP4 or run the supplied example.</p>
         <div class="row">
-          <button id="neo-anymove-setup" class="btn" disabled>Install AnyMove Demo</button>
           <button id="neo-anymove-demo" class="btn" disabled>Run Dragon Demo</button>
           <label class="btn" for="neo-anymove-video">Load Dragon MP4</label>
           <input id="neo-anymove-video" type="file" accept=".mp4,video/mp4" hidden disabled>
@@ -77,6 +76,14 @@ const anyMovePanel = `
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
 const settingsBoundary = String.raw`</section>(\s*<!-- Tab 1: Stage 1 Concept \(Any Agent\) -->)`;
+const anyMoveSettings = `
+      <div class="card">
+        <div class="card-title">AnyMove</div>
+        <p class="muted">Downloads the local capture tools, Python and CUDA dependencies, the Dragon model and reader, and the sample video. Requires an NVIDIA GPU and several GB of disk space.</p>
+        <button id="neo-anymove-setup" class="btn" disabled>Install AnyMove</button>
+        <p id="neo-anymove-setup-status" class="muted" role="status">Checking installation…</p>
+        <progress id="neo-anymove-setup-progress" aria-label="AnyMove installation progress" hidden></progress>
+      </div>`;
 const skinSettings = `
       <div class="card">
         <div class="card-title">SkinTokens</div>
@@ -282,7 +289,7 @@ const server = createServer(async (req, res) => {`);
       .replace('Apply changes (unchecked = dry-run)', 'Save a repaired GLB (unchecked = dry run)')
       .replace('window.runStage5 = (action)', 'window.runLegacyStage5 = (action)')
       .replace('<section id="pane-s4" class="pane">', '<section id="pane-s4" class="pane">' + ${JSON.stringify(anyMovePanel)})
-      .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings)} + '</section>$1')
+      .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings + anyMoveSettings)} + '</section>$1')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace(new RegExp(${JSON.stringify(refineBoundary)}), '$1' + ${JSON.stringify(refineTools)})
       .replace('+ Open GLB', 'Import GLB')
