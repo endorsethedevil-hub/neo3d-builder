@@ -217,7 +217,7 @@ if (group === 'demo') {
   if (r1.status !== 0) process.exit(r1.status ?? 1);
 
   console.log('\n[Step 3/4] Stage 2 dry-run (Tripo Studio MCP plan — 0 credits spent)...');
-  const r2 = spawnSync('python3', [
+  const r2 = spawnSync((process.env.CHARPIPE_PYTHON || 'python3'), [
     resolve(REPO_ROOT, 'stage2-tripo/tripo_mcp_pipeline.py'),
     '--name', 'sample_ranger',
     '--input-dir', sampleDir,
@@ -238,18 +238,18 @@ switch (group) {
     if (sub === 'gen') run('node', [resolve(REPO_ROOT, 'stage1-concept/concept.ts'), ...rest]);
     if (sub === 'mask-arms') runBlender('stage1-concept/mask_arms.py', rest, config);
     if (sub === 'mask-poly') runBlender('stage1-concept/mask_poly.py', rest, config);
-    if (sub === 'batch') run('python3', [resolve(REPO_ROOT, 'stage1-concept/batch_views.py'), ...rest], blenderEnv);
-    if (sub === 'review') run('python3', [resolve(REPO_ROOT, 'stage1-concept/review_sheet.py'), ...rest]);
+    if (sub === 'batch') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage1-concept/batch_views.py'), ...rest], blenderEnv);
+    if (sub === 'review') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage1-concept/review_sheet.py'), ...rest]);
     break;
 
   case 'tripo':
-    if (sub === 'mcp') run('python3', [resolve(REPO_ROOT, 'stage2-tripo/tripo_mcp_pipeline.py'), ...rest]);
-    if (sub === 'check') run('python3', [resolve(REPO_ROOT, 'stage2-tripo/check_glb.py'), ...rest]);
+    if (sub === 'mcp') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage2-tripo/tripo_mcp_pipeline.py'), ...rest]);
+    if (sub === 'check') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage2-tripo/check_glb.py'), ...rest]);
     if (sub === 'render') runBlender('stage2-tripo/render_views.py', rest, config);
     break;
 
   case 'refine':
-    if (sub === 'all') run('python3', [resolve(REPO_ROOT, 'stage3-refine/refine_pipeline.py'), ...rest], blenderEnv);
+    if (sub === 'all') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage3-refine/refine_pipeline.py'), ...rest], blenderEnv);
     if (sub === 'face-rig') runBlender('stage3-refine/blender/face_rig.py', rest, config);
     if (sub === 'body') runBlender('stage3-refine/blender/refine_body.py', rest, config);
     if (sub === 'torso') runBlender('stage3-refine/blender/torso_weights.py', rest, config);
@@ -269,7 +269,7 @@ switch (group) {
   case 'mixamo':
     if (sub === 'decode') run('node', [resolve(REPO_ROOT, 'stage4-mixamo/decode_glb.mjs'), ...rest]);
     if (sub === 'to-fbx') runBlender('stage4-mixamo/glb2fbx.py', rest, config);
-    if (sub === 'collect') run('python3', [resolve(REPO_ROOT, 'stage4-mixamo/collect_downloads.py'), ...rest]);
+    if (sub === 'collect') run((process.env.CHARPIPE_PYTHON || 'python3'), [resolve(REPO_ROOT, 'stage4-mixamo/collect_downloads.py'), ...rest]);
     if (sub === 'bake') run('bash', [resolve(REPO_ROOT, 'stage4-mixamo/bake_library.sh'), ...rest], blenderEnv);
     if (sub === 'bake-one') runBlender('stage4-mixamo/mixamo_char_bake.py', rest, config);
     if (sub === 'merge') run('node', [resolve(REPO_ROOT, 'stage4-mixamo/mixamo_char_merge.mjs'), ...rest]);

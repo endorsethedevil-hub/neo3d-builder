@@ -7,6 +7,7 @@ import {Readable} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {promisify} from 'node:util';
 import {unzipSync} from 'fflate';
+import runtimePaths from './local-runtime.cjs';
 import {REPO_ROOT} from '../lib/config.mjs';
 
 const run = promisify(execFile);
@@ -60,8 +61,10 @@ async function command(binary, args, options) {
   }
 }
 
-export async function findUv(binRoot = root) {
-  try {
+export async function findUv(binRoot = root,{managed = false} = {}) {
+  const shared = join(runtimePaths.runtime,'uv.exe');
+  if (await sizeOf(shared)) return shared;
+  if (!managed) try {
     await run('uv.exe',['--version'],{windowsHide:true,timeout:5000});
     return 'uv.exe';
   } catch { }
@@ -150,7 +153,7 @@ async function setup() {
   catch { throw new Error('SkinTokens requires an NVIDIA GPU and a working NVIDIA driver.'); }
 
   const env = {...process.env,
-    UV_CACHE_DIR:process.env.UV_CACHE_DIR || join(root,'package-cache'),
+    UV_CACHE_DIR:join(root,'package-cache'),
     UV_PYTHON_INSTALL_DIR:join(root,'python'),
     UV_NO_PROGRESS:'1', UV_HTTP_TIMEOUT:'180', GIT_TERMINAL_PROMPT:'0'};
   const options = {cwd:skinSetupHome,env};
@@ -166,7 +169,7 @@ async function setup() {
   report('Preparing Python and uv');
   const uv = await findUv();
   const python = join(skinSetupHome,pythonFile);
-  if (!await sizeOf(python)) await command(uv,['venv','--python','3.11',join(skinSetupHome,'.venv')],options);
+  if (!await sizeOf(python)) await command(uv,['venv','--managed-python','--python','3.11',join(skinSetupHome,'.venv')],options);
   const pip = (...args) => command(uv,['pip','install','--python',python,...args],options);
   report('Installing PyTorch and CUDA libraries');
   await pip('torch==2.7.0+cu128','torchvision==0.22.0+cu128','--index-url','https://download.pytorch.org/whl/cu128');

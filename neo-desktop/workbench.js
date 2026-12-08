@@ -782,3 +782,37 @@ form.addEventListener('submit', async event => {
     }
   }
 });
+
+const dependencyInstall = document.getElementById('neo-dependency-install');
+const dependencyStatus = document.getElementById('neo-dependency-status');
+const dependencyTools = document.getElementById('neo-dependency-tools');
+const dependencyProgress = document.getElementById('neo-dependency-progress');
+
+async function updateLocalDependencies(install = false) {
+  dependencyInstall.disabled = true;
+  try {
+    const response = await fetch('/api/neo-local-dependencies',{method:install ? 'POST' : 'GET'});
+    const state = await response.json();
+    if (!response.ok) throw new Error(state.error);
+    dependencyTools.replaceChildren(...state.tools.map(({name,ready})=>{
+      const item = document.createElement('li');
+      item.textContent = name + (ready ? ' · Installed locally' : ' · Setup needed');
+      return item;
+    }));
+    const ready = state.tools.every(tool=>tool.ready);
+    dependencyInstall.disabled = ready || state.running;
+    dependencyInstall.textContent = ready ? 'Local Dependencies Installed' :
+      state.error ? 'Retry Local Setup' : 'Install Local Dependencies';
+    dependencyStatus.textContent = state.message || (ready ? 'The pipeline uses the local tools.' : 'Install the tools with one click.');
+    dependencyProgress.hidden = !state.running;
+    if (state.percent === undefined) dependencyProgress.removeAttribute('value');
+    else dependencyProgress.value = state.percent;
+    if (state.running) setTimeout(updateLocalDependencies,1200);
+  } catch(error) {
+    dependencyProgress.hidden = true;
+    dependencyStatus.textContent = error.message;
+    dependencyInstall.disabled = false;
+  }
+}
+dependencyInstall.addEventListener('click',()=>updateLocalDependencies(true));
+void updateLocalDependencies();

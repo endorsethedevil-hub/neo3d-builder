@@ -35,3 +35,7 @@ Load an exported OmniFaceRig GLB to preview its named morph targets in **Face Sh
 ## S5 Repair
 
 Select a viewport animation or load a saved clip from the active project. Strip Fingers and Strip In-Place preview track changes by default. Enable **Save a repaired GLB** to open a new copy with the repaired clip from the project output folder.
+
+## Local Dependencies
+
+In **Settings → Local Dependencies**, select **Install Local Dependencies** to download and verify portable Blender and Git, provision Python 3.11 with the pipeline packages, and use the bundled Node.js and npm. NeoBuilder prefers these tools from its own runtime folder. GPU drivers and accounts for optional AI services are managed outside this setup.

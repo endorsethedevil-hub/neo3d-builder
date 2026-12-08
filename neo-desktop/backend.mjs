@@ -4,6 +4,10 @@ import { resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
+import localRuntime from './local-runtime.cjs';
+
+localRuntime.activate();
+const localDependencyModule = new URL('./local-dependencies.mjs',import.meta.url).href;
 const tripoRunner = 'codex';
 const preferences = resolve('../data/viewer.json');
 const startupModel = existsSync(preferences) ? JSON.parse(readFileSync(preferences, 'utf8')).startupModel : '';
@@ -83,6 +87,15 @@ const anyMoveSettings = `
         <button id="neo-anymove-setup" class="btn" disabled>Install AnyMove</button>
         <p id="neo-anymove-setup-status" class="muted" role="status">Checking installation…</p>
         <progress id="neo-anymove-setup-progress" aria-label="AnyMove installation progress" hidden></progress>
+      </div>`;
+const dependencySettings = `
+      <div class="card">
+        <div class="card-title">Local Dependencies</div>
+        <p class="muted">Install the pipeline tools inside NeoBuilder. AnyMove and SkinTokens have separate setup controls below.</p>
+        <ul id="neo-dependency-tools"></ul>
+        <button id="neo-dependency-install" class="btn" disabled>Install Local Dependencies</button>
+        <p id="neo-dependency-status" class="muted" role="status">Checking local dependencies…</p>
+        <progress id="neo-dependency-progress" max="100" aria-label="Local dependency installation progress" hidden></progress>
       </div>`;
 const skinSettings = `
       <div class="card">
@@ -235,6 +248,7 @@ import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { body, transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
 import { importFbx, sharedAnimation, animationJobs } from ${JSON.stringify(animationModule)};
 import { skinStatus, installSkinTokens, startSkinning, skinJobs } from ${JSON.stringify(skinModule)};
+import { installLocalDependencies, localDependencyStatus, localDependencyJob } from ${JSON.stringify(localDependencyModule)};
 import { setupJobs } from ${JSON.stringify(skinSetupModule)};
 import { anyMoveJobs, anyMoveStatus, startAnyMove } from ${JSON.stringify(anyMoveModule)};
 import { repairMotion } from ${JSON.stringify(motionRepairModule)};
@@ -289,7 +303,7 @@ const server = createServer(async (req, res) => {`);
       .replace('Apply changes (unchecked = dry-run)', 'Save a repaired GLB (unchecked = dry run)')
       .replace('window.runStage5 = (action)', 'window.runLegacyStage5 = (action)')
       .replace('<section id="pane-s4" class="pane">', '<section id="pane-s4" class="pane">' + ${JSON.stringify(anyMovePanel)})
-      .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(skinSettings + anyMoveSettings)} + '</section>$1')
+      .replace(new RegExp(${JSON.stringify(settingsBoundary)}), ${JSON.stringify(dependencySettings + skinSettings + anyMoveSettings)} + '</section>$1')
       .replace('<select id="glb-select"', ${JSON.stringify(exportMenu)} + '<select id="glb-select"')
       .replace(new RegExp(${JSON.stringify(refineBoundary)}), '$1' + ${JSON.stringify(refineTools)})
       .replace('+ Open GLB', 'Import GLB')
@@ -398,6 +412,15 @@ const server = createServer(async (req, res) => {`);
       catch(error) { return sendJson(res,400,{error:error.message}); }
     }
 
+    if (pathname === '/api/neo-local-dependencies') {
+      if (req.method === 'GET') return sendJson(res,200,localDependencyStatus());
+      if (req.method === 'POST') {
+        if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
+        installLocalDependencies();
+        return sendJson(res,202,localDependencyStatus());
+      }
+      return sendJson(res,405,{error:'Method not allowed.'});
+    }
     if (pathname === '/api/neo-anymove') {
       try {
         if (req.method === 'GET') return sendJson(res,200,await anyMoveStatus());
@@ -483,7 +506,7 @@ process.on('message', (message) => {
   if (message !== 'shutdown' || closing) return;
   closing = true;
   const active = [...jobs.values()].filter(job => job.status === 'running');
-  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...setupJobs, ...anyMoveJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
+  Promise.allSettled([...chatJobs, ...animationJobs, ...skinJobs, ...setupJobs, localDependencyJob(), ...anyMoveJobs, ...active.map(job => new Promise(resolve => job.child.once('close', resolve)))]).then(() => {
     server.close(() => process.disconnect());
     server.closeAllConnections();
   });

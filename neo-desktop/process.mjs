@@ -33,7 +33,7 @@ function run(binary,args,env) {
 function environment() {
   const blender = resolveBlender(loadConfig().config);
   if (!blender) throw new Error('Blender was not found. Check the environment in Settings.');
-  execFileSync('python3',['--version'],{windowsHide:true,stdio:'ignore'});
+  execFileSync((process.env.CHARPIPE_PYTHON || 'python3'),['--version'],{windowsHide:true,stdio:'ignore'});
   const login = spawnSync('codex',['login','status'],{windowsHide:true,encoding:'utf8',timeout:5000});
   if (login.status !== 0 || !`${login.stdout}\n${login.stderr}`.includes('Logged in using ChatGPT')) {
     throw new Error('Sign in to Codex CLI with ChatGPT to generate the reference views.');
@@ -51,7 +51,7 @@ async function refineImport([projectKey,input,output,settings]) {
   if (!blender) throw new Error('Blender was not found. Check the environment in Settings.');
   const env = {...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'};
   console.log('S3 · Validating the imported rigged GLB');
-  await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',input],env);
+  await run((process.env.CHARPIPE_PYTHON || 'python3'),['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',input],env);
   const pending = output.replace(/\.glb$/i,'-pending.glb');
   const args = ['bin/charpipe.mjs','refine','all','--in',input,'--out',pending,'--skip-check',
     '--work-dir',join(dirname(output),'refine',basename(output,extname(output))),
@@ -60,7 +60,7 @@ async function refineImport([projectKey,input,output,settings]) {
   if (options.noKtx2) args.push('--no-ktx2');
   if (options.pbr) args.push('--pbr');
   await run(process.execPath,args,env);
-  await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
+  await run((process.env.CHARPIPE_PYTHON || 'python3'),['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
   await rename(pending,output);
   console.log('Game GLB: '+output);
 }
@@ -118,7 +118,7 @@ async function generate(projectKey,reference,plan) {
   console.log('[neo3d-stage:s2]');
   const raw = join(jobDir,'output',project+'-rig.glb');
   if (!existsSync(raw)) await makeTripoModel(project,viewDir,raw,record,save,disabledServers);
-  await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000',raw],env);
+  await run((process.env.CHARPIPE_PYTHON || 'python3'),['stage2-tripo/check_glb.py','--max-tris','2000000',raw],env);
 
   console.log('[neo3d-stage:s3]');
   console.log('S3 · Editable Blender file and optimized GLB');
@@ -131,7 +131,7 @@ async function generate(projectKey,reference,plan) {
   if (!existsSync(output)) {
     await run(process.execPath,['bin/charpipe.mjs','refine','all','--in',raw,'--out',pending,
       '--work-dir',join(jobDir,'refine'),'--max-raw-tris','2000000','--texture-px','2048','--no-ktx2','--pbr'],env);
-    await run('python3',['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
+    await run((process.env.CHARPIPE_PYTHON || 'python3'),['stage2-tripo/check_glb.py','--max-tris','2000000','--allow-sockets',pending],env);
     await rename(pending,output);
   }
   console.log('Complete: '+output);

@@ -5,6 +5,9 @@ const { randomBytes } = require('node:crypto');
 const path = require('node:path');
 const { title, version } = require('./version.json');
 
+const local = require('./local-runtime.cjs');
+local.activate();
+
 const root = path.resolve(__dirname, '../..');
 const repo = path.join(root, 'pipeline');
 const data = path.join(root, 'data');
@@ -56,7 +59,7 @@ function run(binary, args, env = process.env, cwd = repo) {
 }
 
 async function update() {
-  const git = find('git.exe');
+  const git = existsSync(local.git) ? local.git : find('git.exe');
   if (!git) throw new Error('Git for Windows was not found.');
   const gitOutput = (...args) => execFileSync(git, args, { cwd: repo, windowsHide: true });
   if (gitOutput('status', '--porcelain', '--untracked-files=no').length) {
@@ -103,7 +106,7 @@ async function update() {
 async function start() {
   const token = randomBytes(32).toString('hex');
   const env = { ...process.env, PATH: path.dirname(node) + path.delimiter + process.env.PATH, N30_SESSION_TOKEN: token };
-  const git = find('git.exe');
+  const git = existsSync(local.git) ? local.git : find('git.exe');
   const hostNode = find('node.exe');
   record(`Tools: Git ${git || 'unavailable'}; system Node ${hostNode || 'unavailable'}; bundled Node active.`);
   const child = fork(path.join(__dirname, 'backend.mjs'), [], {

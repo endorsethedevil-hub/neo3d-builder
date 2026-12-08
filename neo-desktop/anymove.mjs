@@ -87,9 +87,9 @@ async function setup() {
     hash:'6af60aa760138fc90db0ba37b7701730b140b9bf1742514412d03050e72bf7e0'},join(root,'dinov2-config.json'));
   report('Installing local Python and CUDA dependencies');
   const uv = await findUv(root);
-  const env = {...process.env,UV_CACHE_DIR:process.env.UV_CACHE_DIR || join(root,'package-cache'),
+  const env = {...process.env,UV_CACHE_DIR:join(root,'package-cache'),
     UV_PYTHON_INSTALL_DIR:join(root,'python'),UV_NO_PROGRESS:'1'};
-  if (!await exists(python)) await command(uv,['venv','--python','3.11',join(root,'venv')],root,env);
+  if (!await exists(python)) await command(uv,['venv','--managed-python','--python','3.11',join(root,'venv')],root,env);
   const pip = (...args) => command(uv,['pip','install','--python',python,...args],root,env);
   await pip('torch==2.7.0+cu128','torchvision==0.22.0+cu128','--index-url','https://download.pytorch.org/whl/cu128');
   await pip('transformers=='+transformersVersion,'numpy<2.5','opencv-python-headless==4.11.0.86','pillow');
