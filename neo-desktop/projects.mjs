@@ -1,10 +1,11 @@
 import { mkdir, readFile, readdir, realpath, rename, stat, writeFile } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { REPO_ROOT } from '../lib/config.mjs';
 
 export const PROJECTS_ROOT = resolve(REPO_ROOT,'../projects');
 const activeFile = resolve(REPO_ROOT,'../data/project.json');
+const foldersFile = resolve(REPO_ROOT,'../data/project-folders.json');
 
 export function contained(folder,file) {
   const part = relative(folder,file);
@@ -19,18 +20,47 @@ function validName(input) {
 
 async function projectByName(name) {
   if (!validName(name)) throw new Error('Use a valid folder name of up to 60 characters.');
-  const folder = await realpath(join(PROJECTS_ROOT,name));
+  const folder = await checkedFolder(join(PROJECTS_ROOT,name));
   const base = await realpath(PROJECTS_ROOT);
   if (!contained(base,folder) || relative(base,folder).toLowerCase() !== name.toLowerCase() || !(await stat(folder)).isDirectory()) {
     throw new Error('This folder is outside the Neo3D projects directory.');
   }
-  return { name,folder };
+  return {id:name,name,folder};
+}
+
+async function savedFolders() {
+  try { return JSON.parse(await readFile(foldersFile,'utf8')); }
+  catch(error) { if (error.code === 'ENOENT') return {}; throw error; }
+}
+
+async function checkedFolder(path) {
+  const folder = await realpath(path);
+  const checkout = await realpath(REPO_ROOT);
+  if (!basename(folder) || !relative(checkout,folder) || contained(checkout,folder) ||
+      contained(folder,checkout) || !(await stat(folder)).isDirectory()) {
+    throw new Error('Choose a project folder outside the Git checkout.');
+  }
+  for (let candidate = folder; dirname(candidate) !== candidate; candidate = dirname(candidate)) {
+    const metadata = await stat(join(candidate,'.git')).catch(error => {
+      if (error.code === 'ENOENT') return null;
+      throw error;
+    });
+    if (metadata) throw new Error('Choose a project folder outside any Git checkout.');
+  }
+  return folder;
+}
+
+export async function projectById(id) {
+  const folders = await savedFolders();
+  if (!Object.hasOwn(folders,id)) return projectByName(id);
+  const folder = await checkedFolder(folders[id]);
+  return {id,name:basename(folder),folder};
 }
 
 export async function activeProject() {
   try {
-    const {name} = JSON.parse(await readFile(activeFile,'utf8'));
-    return await projectByName(name);
+    const {id,name} = JSON.parse(await readFile(activeFile,'utf8'));
+    return await projectById(id ?? name);
   } catch(error) {
     if (error.code === 'ENOENT') return null;
     throw error;
@@ -38,11 +68,15 @@ export async function activeProject() {
 }
 
 export async function projectList() {
-  let records;
+  let records = [];
   try { records = await readdir(PROJECTS_ROOT,{withFileTypes:true}); }
-  catch(error) { if (error.code === 'ENOENT') return []; throw error; }
-  return records.filter(item => item.isDirectory() && validName(item.name)).map(item => item.name)
-    .sort((a,b) => a.localeCompare(b));
+  catch(error) { if (error.code !== 'ENOENT') throw error; }
+  const projects = records.filter(item => item.isDirectory() && validName(item.name))
+    .map(({name}) => ({id:name,name,folder:join(PROJECTS_ROOT,name)}));
+  for (const [id,folder] of Object.entries(await savedFolders())) {
+    projects.push({id,name:basename(folder),folder});
+  }
+  return projects.sort((a,b) => a.name.localeCompare(b.name) || a.folder.localeCompare(b.folder));
 }
 
 export async function saveJson(path,value) {
@@ -54,19 +88,37 @@ export async function saveJson(path,value) {
 
 export async function selectProject(input,create) {
   const name = typeof input === 'string' ? input.trim() : '';
-  if (!validName(name)) throw new Error('Use a valid folder name of up to 60 characters.');
   if (create) {
+    if (!validName(name)) throw new Error('Use a valid folder name of up to 60 characters.');
     await mkdir(PROJECTS_ROOT,{recursive:true});
     try { await mkdir(join(PROJECTS_ROOT,name)); }
     catch(error) { if (error.code === 'EEXIST') throw new Error('This folder already exists. Select it from the project list.'); throw error; }
   }
-  const project = await projectByName(name);
-  await saveJson(activeFile,{name});
+  const project = await projectById(name);
+  await saveJson(activeFile,project);
   return project;
 }
 
+export async function registerProjectFolder(path) {
+  const folder = await checkedFolder(path);
+  const name = basename(folder);
+  const base = await realpath(PROJECTS_ROOT).catch(error => {
+    if (error.code === 'ENOENT') return PROJECTS_ROOT;
+    throw error;
+  });
+  if (!relative(base,dirname(folder)) && validName(name)) return selectProject(name,false);
+  const folders = await savedFolders();
+  let id = Object.entries(folders).find(([,known]) => !relative(known,folder))?.[0];
+  if (!id) {
+    id = 'external-'+randomUUID();
+    folders[id] = folder;
+    await saveJson(foldersFile,folders);
+  }
+  return selectProject(id,false);
+}
+
 export function projectId(project,file) {
-  return ['projects',project.name,...relative(project.folder,file).split(sep)].join('/');
+  return ['projects',project.id,...relative(project.folder,file).split(sep)].join('/');
 }
 
 export function projectUrl(id) {
@@ -74,10 +126,10 @@ export function projectUrl(id) {
 }
 
 export async function projectFile(id) {
-  const [prefix,name,...parts] = String(id).split('/');
+  const [prefix,projectKey,...parts] = String(id).split('/');
   if (prefix !== 'projects' || !parts.length || parts.some(p => !p || p.startsWith('.') || /[\\:]/.test(p))) return null;
   try {
-    const project = await projectByName(name);
+    const project = await projectById(projectKey);
     const file = await realpath(join(project.folder,...parts));
     return contained(project.folder,file) && (await stat(file)).isFile() ? {project,file} : null;
   } catch(error) { if (error.code === 'ENOENT') return null; throw error; }
@@ -115,7 +167,9 @@ export async function listProjectAssets() {
     for (const item of items) {
       if (item.name.startsWith('.') || item.name === 'refine') continue;
       const path = join(dir,item.name);
-      if (item.isDirectory()) await walk(path,depth+1);
+      if (item.isDirectory() && (depth > 0 || ['imports','runs','manual','views','output','animations'].includes(item.name))) {
+        await walk(path,depth+1);
+      }
       else if (item.isFile() && /\.glb$/i.test(item.name) && !/-pending\.glb$/i.test(item.name)) {
         const name = projectId(project,path);
         const info = await stat(path);

@@ -63,7 +63,7 @@ export async function activeReference() {
 
 async function saveReference(req, url) {
   const project = await activeProject();
-  if (!project || url.searchParams.get('project') !== project.name) fail('Create or open a project folder in S0 first.');
+  if (!project || url.searchParams.get('project') !== project.id) fail('Create or open a project folder in S0 first.');
   const image = await body(req,maxUpload);
   const ext = extension(image);
   const dir = join(project.folder,'reference');
@@ -111,7 +111,7 @@ export async function activeImport(project) {
 
 async function importGlb(req,url) {
   const project = await activeProject();
-  if (!project || url.searchParams.get('project') !== project.name) fail('Create or open a project folder in S0 first.');
+  if (!project || url.searchParams.get('project') !== project.id) fail('Create or open a project folder in S0 first.');
   const bytes = await body(req,maxPackage);
   if (bytes.length < 20 || bytes.toString('ascii',0,4) !== 'glTF' || bytes.readUInt32LE(4) !== 2 ||
     bytes.readUInt32LE(8) !== bytes.length || bytes.readUInt32LE(16) !== 0x4e4f534a ||

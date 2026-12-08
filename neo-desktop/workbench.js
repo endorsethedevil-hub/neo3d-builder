@@ -79,8 +79,7 @@ const referencePreview = document.getElementById('neo-reference-preview');
 const referenceStatus = document.getElementById('neo-reference-status');
 const referenceButtons = document.querySelectorAll('[data-reference-picker]');
 const referenceEndpoint = '/api/neo-reference';
-const projectForm = document.getElementById('neo-project-form');
-const projectName = document.getElementById('neo-project-name');
+const projectPicker = document.getElementById('neo-project-picker');
 const projectSelect = document.getElementById('neo-project-select');
 const projectStatus = document.getElementById('neo-project-status');
 const importStatus = document.getElementById('neo-import-status');
@@ -230,14 +229,14 @@ async function uploadGlb(file) {
     projectStatus.textContent = 'Create or select a project folder for '+file.name+'.';
     return;
   }
-  const name = project.name;
+  const projectKey = project.id;
   window.switchTab('s3');
   importStatus.textContent = 'Importing '+file.name+'…';
   try {
-    const response = await fetch('/api/neo-import-glb?'+new URLSearchParams({name:file.name,project:name}),{method:'POST',body:file});
+    const response = await fetch('/api/neo-import-glb?'+new URLSearchParams({name:file.name,project:projectKey}),{method:'POST',body:file});
     const model = await response.json();
     if (!response.ok) throw new Error(model.error);
-    if (project?.name === name) showImport(model,true);
+    if (project?.id === projectKey) showImport(model,true);
   } catch(error) {
     importStatus.textContent = error.message;
   }
@@ -265,15 +264,20 @@ function applyProjectFields(active) {
 async function updateProject(data,changed) {
   project = data.project;
   projectSelect.replaceChildren(new Option('Select a project',''),
-    ...data.projects.map(name=>new Option(name,name)));
-  if (project) projectSelect.value = project.name;
+    ...data.projects.map(({id,name,folder}) => {
+      const duplicate = data.projects.some(item => item.id !== id && item.name === name);
+      const option = new Option(duplicate ? folder : name,id);
+      option.title = folder;
+      return option;
+    }));
+  if (project) projectSelect.value = project.id;
   projectStatus.textContent = project?.folder ?? 'Create a project folder to get started.';
   for (const button of referenceButtons) button.disabled = !project;
   applyProjectFields(project);
-  const name = project?.name;
+  const projectKey = project?.id;
   const [ref,model] = project ? await Promise.all([referenceEndpoint,'/api/neo-import-glb']
     .map(endpoint=>fetch(endpoint).then(response=>response.json()))) : [null,null];
-  if (project?.name !== name) return;
+  if (project?.id !== projectKey) return;
   showReference(ref?.path ? ref : null);
   showImport(model?.path ? model : null,false);
   if (pendingImport && project) {
@@ -281,31 +285,29 @@ async function updateProject(data,changed) {
     pendingImport = null;
     await uploadGlb(file);
   } else if (changed && project && !model?.path) {
-    window.dispatchEvent(new CustomEvent('neo-project-selected',{detail:project.name}));
+    window.dispatchEvent(new CustomEvent('neo-project-selected',{detail:project.id}));
   }
 }
 
-async function chooseProject(name,create) {
-  const createButton = projectForm.querySelector('button');
-  createButton.disabled = projectSelect.disabled = true;
+async function chooseProject(selection) {
+  projectPicker.disabled = projectSelect.disabled = true;
   try {
     const response = await fetch('/api/neo-project',{
-      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,create})
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(selection)
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
-    await updateProject(data,true);
-  } finally { createButton.disabled = projectSelect.disabled = false; }
+    if (!data.canceled) await updateProject(data,true);
+  } finally { projectPicker.disabled = projectSelect.disabled = false; }
 }
 
-projectForm.addEventListener('submit',async event => {
-  event.preventDefault();
-  try { await chooseProject(projectName.value,true); projectName.value = ''; }
+projectPicker.addEventListener('click',async () => {
+  try { await chooseProject({pick:true}); }
   catch(error) { projectStatus.textContent = error.message; }
 });
 projectSelect.addEventListener('change',async () => {
   if (!projectSelect.value) return;
-  try { await chooseProject(projectSelect.value,false); }
+  try { await chooseProject({id:projectSelect.value}); }
   catch(error) { projectStatus.textContent = error.message; }
 });
 fetch('/api/neo-project').then(response=>response.json()).then(data=>updateProject(data,Boolean(data.project)))
@@ -318,17 +320,17 @@ for (const button of referenceButtons) button.addEventListener('click', () => {
 referenceFile.addEventListener('change', async () => {
   const file = referenceFile.files[0];
   if (!file || !project) return;
-  const name = project.name;
+  const projectKey = project.id;
   referenceFile.value = '';
   for (const button of referenceButtons) button.disabled = true;
   window.switchTab('s0');
   referenceStatus.textContent = 'Saving reference…';
   try {
-    const query = new URLSearchParams({name:file.name,project:name});
+    const query = new URLSearchParams({name:file.name,project:projectKey});
     const response = await fetch(referenceEndpoint+'?'+query, { method:'POST', body:file });
     const ref = await response.json();
     if (!response.ok) throw new Error(ref.error);
-    if (project?.name === name) {
+    if (project?.id === projectKey) {
       applyProjectFields(project);
       showImport(null,false);
       showReference(ref);

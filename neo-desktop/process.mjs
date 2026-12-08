@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { loadConfig, resolveBlender } from '../lib/config.mjs';
 import { codexTripo, makeTripoModel } from './tripo.mjs';
-import { PROJECTS_ROOT, assertProjectOutput, contained, projectId } from './projects.mjs';
+import { assertProjectOutput, contained, projectById, projectId } from './projects.mjs';
 
 const root = process.cwd();
 const views = { front:'frontal', left:'strict left profile', back:'strict rear', right:'strict right profile' };
@@ -41,10 +41,9 @@ function environment() {
   return {blender,disabledServers:codexTripo(),env:{...process.env,BLENDER_BIN:blender,PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'}};
 }
 
-async function refineImport([projectName,input,output,settings]) {
-  const project = {name:projectName,folder:await realpath(join(PROJECTS_ROOT,projectName))};
-  if (!contained(await realpath(PROJECTS_ROOT),project.folder) ||
-      !contained(project.folder,await realpath(input))) throw new Error('The imported GLB is outside the project folder.');
+async function refineImport([projectKey,input,output,settings]) {
+  const project = await projectById(projectKey);
+  if (!contained(project.folder,await realpath(input))) throw new Error('The imported GLB is outside the project folder.');
   await assertProjectOutput(project,output);
   if (!/\.glb$/i.test(output) || existsSync(output)) throw new Error('Choose a new GLB output filename.');
   const options = JSON.parse(settings);
@@ -66,13 +65,14 @@ async function refineImport([projectName,input,output,settings]) {
   console.log('Game GLB: '+output);
 }
 
-async function generate(projectName,reference,plan) {
-  const folder = await realpath(join(PROJECTS_ROOT,projectName));
+async function generate(projectKey,reference,plan) {
+  const projectInfo = await projectById(projectKey);
+  const {folder} = projectInfo;
   const file = await realpath(reference);
-  if (!contained(await realpath(PROJECTS_ROOT),folder) || dirname(dirname(file)) !== folder || basename(dirname(file)) !== 'reference') {
+  if (dirname(dirname(file)) !== folder || basename(dirname(file)) !== 'reference') {
     throw new Error('The reference is outside the project folder.');
   }
-  const locations = processPaths({file,project:{name:projectName,folder}});
+  const locations = processPaths({file,project:projectInfo});
   const {project,jobDir,viewDir,output} = locations;
   if (plan) {
     console.log(JSON.stringify({reference,steps:['S1 · Four reference views','S2 · Tripo HD and Mixamo rig','S3 · Blender and GLB'],output},null,2));

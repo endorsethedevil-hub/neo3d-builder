@@ -15,7 +15,7 @@ git clone https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 
 Open **N30BUILD3R** from the Desktop. The application checks the tracked GitHub branch at startup and installs fast-forward updates before starting Studio. It continues with the installed version when GitHub is unavailable. Use `UPDATE.cmd` to check manually while the app is closed.
 
-Create or reopen a **project folder** in **S0** before selecting the reference. Projects live next to the Git checkout in `projects/<project name>`. Studio stores imported images, generated views, intermediate files, and deliverables there. Existing files under the checkout's `workspace` remain available in the viewer.
+Use **New Project Folder** in **S0** to open the Windows folder picker. You can create a folder there or select an existing one outside the Git checkout. The picker starts in the app's `projects` directory or the most recent project. Studio uses the selected folder for imports, generated views, intermediate files, and deliverables. Previously selected projects are available in the **Existing project** list. Existing files under the checkout's `workspace` remain available in the viewer.
 
 Use **Export** in the viewport toolbar to save the model currently displayed as GLB or a ZIP package. A project ZIP includes supported files associated with the selected model, including its source reference, generated views, Blender scene and previews when present. **S0 Load Reference** and the **+** in Codex select the same local reference. After selection, Studio pre-fills the Concept stage and hides the sample dry-run button. The reference is attached when you send a chat message.
 

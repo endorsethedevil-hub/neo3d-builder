@@ -2,6 +2,7 @@ import { registerHooks } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 
 const tripoRunner = 'codex';
 const preferences = resolve('../data/viewer.json');
@@ -30,16 +31,33 @@ const chatModule = new URL('./chat.mjs', import.meta.url).href;
 const transferModule = new URL('./transfer.mjs', import.meta.url).href;
 const projectsModule = new URL('./projects.mjs', import.meta.url).href;
 const workflowModule = new URL('./process.mjs', import.meta.url);
+let folderRequest;
+process.on('message',message => {
+  if (message?.type !== 'project-folder-result' || message.id !== folderRequest?.id) return;
+  const {resolve,reject} = folderRequest;
+  folderRequest = undefined;
+  if (message.error) reject(new Error(message.error));
+  else resolve(message.folder ?? null);
+});
+function pickProjectFolder(defaultPath) {
+  if (!process.connected) throw new Error('The folder picker is only available in the desktop app.');
+  if (folderRequest) throw new Error('The project folder picker is already open.');
+  return new Promise((resolve,reject) => {
+    const id = randomUUID();
+    folderRequest = {id,resolve,reject};
+    process.send({type:'pick-project-folder',id,defaultPath},error => {
+      if (error && folderRequest?.id === id) { folderRequest = undefined; reject(error); }
+    });
+  });
+}
+globalThis.neoPickProjectFolder = pickProjectFolder;
 const originalDoctorTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')" data-i18n="tab_doctor">Doctor</button>`;
 const settingsTab = `<button class="tab active" data-tab="doctor" onclick="switchTab('doctor')">Settings</button>`;
 const referenceTab = `<button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Load Reference</button>`;
 const referenceDock = `<section class="pane" id="pane-s0">
   <div class="card">
     <div class="card-title">S0 Load Reference</div>
-    <form id="neo-project-form">
-      <label>New project folder<input id="neo-project-name" type="text" maxlength="60" required placeholder="e.g. Carnage V2"></label>
-      <button class="btn primary" type="submit">Create Folder</button>
-    </form>
+    <button class="btn primary" id="neo-project-picker" type="button">New Project Folder</button>
     <label>Existing project<select id="neo-project-select"><option value="">Select a project</option></select></label>
     <div id="neo-project-status" role="status"></div>
     <button class="btn primary" type="button" data-reference-picker disabled>Choose Image</button>
@@ -140,7 +158,7 @@ registerHooks({
     replace("import { createServer } from 'node:http';", `import { createServer } from 'node:http';
 import { askChat, chatJobs, chatProviders } from ${JSON.stringify(chatModule)};
 import { transfer, activeReference, activeImport } from ${JSON.stringify(transferModule)};
-import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, selectProject } from ${JSON.stringify(projectsModule)};
+import { activeProject, assertProjectOutput, listProjectAssets, projectFile, projectId, projectList, registerProjectFolder, selectProject } from ${JSON.stringify(projectsModule)};
 import { processPaths } from ${JSON.stringify(workflowModule.href)};`);
     replace("const server = createServer(async (req, res) => {", `async function allAssets() {
   const base = scanAssets();
@@ -221,7 +239,7 @@ const server = createServer(async (req, res) => {`);
       if (!ref || body.params.reference !== ref.path) return sendJson(res, 400, { error: 'The reference is missing or has changed.' });
       if ([...jobs.values()].some(job => job.status === 'running')) return sendJson(res, 409, { error: 'A pipeline job is already running.' });
       const paths = processPaths(ref);
-      const info = startJob([ref.project.name,ref.file],${JSON.stringify(fileURLToPath(workflowModule))},'Start Process · '+paths.project);
+      const info = startJob([ref.project.id,ref.file],${JSON.stringify(fileURLToPath(workflowModule))},'Start Process · '+paths.project);
       processJob = info.id;
       return sendJson(res,200,{...info,output:paths.asset});
     }
@@ -238,7 +256,7 @@ const server = createServer(async (req, res) => {`);
         if (!imported.rigged) return sendJson(res,400,{error:'Stage 3 needs a Mixamo-rigged GLB.'});
         if ([...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'A pipeline job is already running.'});
         const output = resolve(body.params.output);
-        const info = startJob(['--refine-import',selected.name,imported.file,output,JSON.stringify(body.params)],
+        const info = startJob(['--refine-import',selected.id,imported.file,output,JSON.stringify(body.params)],
           ${JSON.stringify(fileURLToPath(workflowModule))},'S3 · Refine imported GLB');
         processJob = info.id;
         return sendJson(res,200,{...info,stage3:true,output:projectId(selected,output)});
@@ -259,7 +277,12 @@ const server = createServer(async (req, res) => {`);
         if (req.method === 'POST') {
           if (closing || [...jobs.values()].some(job => job.status === 'running')) return sendJson(res,409,{error:'Wait for the current job to finish.'});
           const selection = JSON.parse(await readBody(req));
-          project = await selectProject(selection.name,selection.create === true);
+          if (selection.pick === true) {
+            const current = await activeProject();
+            const folder = await globalThis.neoPickProjectFolder(current?.folder);
+            if (!folder) return sendJson(res,200,{canceled:true});
+            project = await registerProjectFolder(folder);
+          } else project = await selectProject(selection.id ?? selection.name,selection.create === true);
         } else project = await activeProject();
         return sendJson(res,200,{project,projects:await projectList()});
       } catch(error) { return sendJson(res,400,{error:error.message}); }

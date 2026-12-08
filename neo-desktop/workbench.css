@@ -55,7 +55,6 @@
 .neo-has-reference #pane-doctor > .card:first-child .tag { display:none; }
 #neo-reference-preview { width:100%; max-height:310px; object-fit:contain; background:var(--bg); }
 #neo-reference-status { font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
-#neo-project-form { display:flex; flex-direction:column; gap:5px; }
 #neo-project-status { font-size:11px; color:var(--muted); overflow-wrap:anywhere; }
 #neo-process-confirm { width:min(440px,90vw); padding:16px; background:var(--panel); color:var(--text); border:1px solid var(--border); }
 #neo-process-confirm::backdrop { background:#08090bc7; }

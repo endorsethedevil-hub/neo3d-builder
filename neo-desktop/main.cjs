@@ -126,6 +126,24 @@ async function start() {
   });
   if (closing) return;
   const origin = `http://127.0.0.1:${port}`;
+  child.on('message', async message => {
+    if (message?.type !== 'pick-project-folder' || !window || window.isDestroyed()) return;
+    const reply = {type:'project-folder-result',id:message.id};
+    try {
+      const projects = path.join(root,'projects');
+      mkdirSync(projects,{recursive:true});
+      const {canceled,filePaths} = await dialog.showOpenDialog(window,{
+        title:'Choose or create a project folder',
+        defaultPath:message.defaultPath || projects,
+        buttonLabel:'Use This Folder',
+        properties:['openDirectory','createDirectory']
+      });
+      reply.folder = canceled ? null : filePaths[0];
+    } catch (error) {
+      reply.error = error.message;
+    }
+    if (child.connected) child.send(reply);
+  });
   session.defaultSession.webRequest.onBeforeRequest((details, callback) => {
     callback({ cancel: !details.url.startsWith(origin + '/') && !details.url.startsWith('blob:') && !details.url.startsWith('data:') });
   });
@@ -137,12 +155,14 @@ async function start() {
     if (!item.getURL().startsWith('blob:' + origin + '/')) return;
     let target = root;
     try {
-      const {name} = JSON.parse(readFileSync(path.join(data,'project.json'),'utf8'));
-      const projects = realpathSync(path.join(root,'projects'));
-      if (typeof name === 'string' && name === path.basename(name) && !name.includes(':')) {
-        const project = realpathSync(path.join(projects,name));
-        if (path.dirname(project) === projects) target = project;
-      }
+      const saved = JSON.parse(readFileSync(path.join(data,'project.json'),'utf8'));
+      const candidate = saved.folder ?? path.join(root,'projects',saved.name);
+      const project = realpathSync(candidate);
+      const checkout = realpathSync(repo);
+      const intoCheckout = path.relative(checkout,project);
+      const fromProject = path.relative(project,checkout);
+      const outside = value => value === '..' || value.startsWith('..'+path.sep) || path.isAbsolute(value);
+      if (outside(intoCheckout) && outside(fromProject)) target = project;
     } catch { }
     const exports = path.join(target,'exports');
     mkdirSync(exports,{recursive:true});
