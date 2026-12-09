@@ -47,3 +47,7 @@ In **S3 → FaceForge → SkinTokens**, display the rigged project GLB, choose i
 ## S6 Action Graph
 
 Load a clip with **Load Animation** and select a track in the lower graph. Use **Play**, **Pause**, **Stop**, and the playhead to inspect keyframe curves. Select **Export → Export GLB Current Animation** to write the selected clip with the model, including its mesh and armature. [S6 integration plan](../docs/superpowers/plans/s6-animation-graph.md)
+
+## Desktop renderer
+
+Electron opens the dedicated renderer at `/neo/renderer/`. Its HTML, stylesheet, entry module, viewport, and workbench controls are checked-in files under `neo-desktop/renderer`. The desktop backend serves them directly and uses the same job runner, asset routes, and SSE implementation as the browser Studio.

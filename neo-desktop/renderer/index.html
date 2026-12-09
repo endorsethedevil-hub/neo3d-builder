@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>N30BUILD3R</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/build/three.module.js",
+        "three/addons/": "/vendor/three/examples/jsm/"
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="/studio.css">
+  <link rel="stylesheet" href="/neo/renderer/workbench.css">
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>charpipe Studio</span>
+      <span class="tag">5-Stage 3D Pipeline</span>
+      <a class="pill-btn tripo" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+        <picture>
+          <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
+          <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
+        </picture>
+        <span class="tripo-arrow" aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <div class="top-actions">
+      <button id="doctor-pill" class="pill-btn" onclick="switchTab('doctor')">Checking env...</button>
+      <button id="lang-btn" class="pill-btn" onclick="toggleLang()">中文 / EN</button>
+      <a class="pill-btn ok" href="https://senk.dev" target="_blank" rel="noreferrer">Live Showcase ↗ senk.dev</a>
+      <a class="pill-btn" href="https://github.com/bakboem/ai-3d-character-pipeline" target="_blank" rel="noreferrer">GitHub</a>
+    </div>
+  </header>
+
+  <!-- Left Workbench Sidebar -->
+  <aside class="sidebar"><div class="command-title">Command Panel</div>
+    <nav class="tabs">
+      <button class="tab active" data-tab="doctor" onclick="switchTab('doctor')">Settings</button><button class="tab" data-tab="s0" onclick="switchTab('s0')">S0 Load Reference</button>
+      <button class="tab" data-tab="s1" onclick="switchTab('s1')" data-i18n="tab_s1">S1 Concept</button>
+      <button class="tab" data-tab="s2" onclick="switchTab('s2')">S2 Tripo</button>
+      <button class="tab" data-tab="s3" onclick="switchTab('s3')">S3 Refine</button>
+      <button class="tab" data-tab="s4" onclick="switchTab('s4')">S4 Animation</button>
+      <button class="tab" data-tab="s5" onclick="switchTab('s5')">S5 Repair</button><button class="tab" data-tab="s6" onclick="switchTab('s6')">S6 Action Graph</button>
+    </nav>
+
+    <!-- Tab 0: Doctor & Demo -->
+    <section class="pane" id="pane-s0">
+  <div class="card">
+    <div class="card-title">S0 Load Reference</div>
+    <button class="btn primary" id="neo-project-picker" type="button">New Project Folder</button>
+    <label>Existing project<select id="neo-project-select"><option value="">Select a project</option></select></label>
+    <div id="neo-project-status" role="status"></div>
+    <button class="btn primary" type="button" data-reference-picker disabled>Choose Image</button>
+    <img id="neo-reference-preview" hidden alt="Active reference">
+    <div id="neo-reference-status" role="status">PNG, JPEG or WebP up to 20 MB</div>
+    <button id="neo-start-process" class="btn primary" type="button" disabled>Start Process</button>
+    <dialog id="neo-process-confirm">
+      <form method="dialog">
+        <h2>Start the character workflow?</h2>
+        <p>Create four reference views with Codex, generate an HD model with Tripo, add a Mixamo rig, and refine it locally in Blender.</p>
+        <p>Codex uses your ChatGPT allowance. Tripo lists 15 credits for HD H3.1 and 20 credits for rigging. Texturing costs extra, and the total depends on your plan.</p>
+        <div class="row"><button class="btn" value="cancel" autofocus>Cancel</button><button class="btn primary" value="start">Approve Costs and Start</button></div>
+      </form>
+    </dialog>
+  </div>
+</section>
+    <section id="pane-doctor" class="pane active">
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="quick_demo_title">Zero-Cost Quick Verification</span>
+          <span class="tag">$0 / 0 cr</span>
+        </div>
+        <div class="muted" data-i18n="quick_demo_desc">
+          Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.
+        </div>
+        <div class="row">
+          <button class="btn primary" onclick="loadDemo3D()" data-i18n="btn_view_3d">View 3D Demo</button>
+          <button class="btn" onclick="runAction('demo', {})" data-i18n="btn_run_demo">Run Zero-Cost Demo</button>
+          <button class="btn" onclick="loadDoctor()" data-i18n="btn_recheck">Recheck Env</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>Environment and Connections</span>
+          <span id="doctor-platform" class="tag">—</span>
+        </div>
+        <div id="doctor-setup-bar" class="setup-bar">
+          <span id="doctor-setup-msg" style="font-size:11.5px;color:#f0b72f;font-weight:600;"></span>
+          <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button id="btn-setup-plan" class="mini-btn" onclick="runAction('setup', {})" data-i18n="btn_setup_plan">Commands</button>
+            <button id="btn-setup-auto" class="mini-btn install" onclick="runAction('setup', { yes: true })" data-i18n="btn_setup_auto">Auto-Install</button>
+          </div>
+        </div>
+        <div id="doctor-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Local Dependencies</div>
+        <p class="muted">Install the pipeline tools inside NeoBuilder. AnyMove and SkinTokens have separate setup controls below.</p>
+        <ul id="neo-dependency-tools"></ul>
+        <button id="neo-dependency-install" class="btn" disabled>Install Local Dependencies</button>
+        <p id="neo-dependency-status" class="muted" role="status">Checking local dependencies…</p>
+        <progress id="neo-dependency-progress" max="100" aria-label="Local dependency installation progress" hidden></progress>
+      </div>
+      <div class="card">
+        <div class="card-title">SkinTokens</div>
+        <p class="muted">Installs the local CUDA environment and model weights. Allow several GB of downloads.</p>
+        <button id="neo-skin-install" class="btn" disabled>Install SkinTokens</button>
+        <p id="neo-skin-install-status" class="muted" role="status">Checking installation…</p>
+        <progress id="neo-skin-install-progress" max="100" aria-label="SkinTokens download progress" hidden></progress>
+      </div>
+      <div class="card">
+        <div class="card-title">AnyMove</div>
+        <p class="muted">Downloads the local capture tools, Python and CUDA dependencies, the Dragon model and reader, and the sample video. Requires an NVIDIA GPU and several GB of disk space.</p>
+        <button id="neo-anymove-setup" class="btn" disabled>Install AnyMove</button>
+        <p id="neo-anymove-setup-status" class="muted" role="status">Checking installation…</p>
+        <progress id="neo-anymove-setup-progress" aria-label="AnyMove installation progress" hidden></progress>
+      </div></section>
+
+    <!-- Tab 1: Stage 1 Concept (Any Agent) -->
+    <section id="pane-s1" class="pane">
+      <div class="card">
+        <div class="card-title">
+          <span data-i18n="s1_views_title">4-View Orthographic Preview</span>
+          <select id="viewset-select" style="width:auto;max-width:170px;padding:3px 6px;" onchange="renderViewSet()"></select>
+        </div>
+        <div id="view-grid" class="view-grid"></div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span data-i18n="s1_gen_title">Concept Image Generator</span><span class="tag">Any Agent</span></div>
+        <label><span data-i18n="s1_engine_label">Agent / Engine</span>
+          <select id="s1-engine" onchange="toggleCustomInputs()">
+            <option value="codex" selected>Codex CLI (Recommended · $0 API)</option>
+            <option value="manual">Any Agent / Export Prompt (Antigravity, Cursor, Web)</option>
+            <option value="custom">Custom Agent CLI (--agent-cmd)</option>
+            <option value="openai">OpenAI-Compatible Image API (Paid)</option>
+          </select>
+        </label>
+        <label id="s1-agent-cmd-wrap" style="display:none;">Custom Agent Command
+          <input id="s1-agent-cmd" type="text" placeholder="e.g. my-agent-gen --out {out}" />
+        </label>
+        <label>Prompt Template
+          <select id="s1-prompt"></select>
+        </label>
+        <label>Output PNG Path
+          <input id="s1-out" type="text" value="workspace/concepts/hero_01/front.png" />
+        </label>
+        <label>Reference Image (optional)
+          <input id="s1-ref" type="text" placeholder="e.g. examples/sample-character/front.png" />
+        </label>
+        <label class="check-row"><input id="s1-yes" type="checkbox" /> <span data-i18n="chk_exec_codex">Execute (--yes; unchecked = dry-run, manual exports prompt)</span></label>
+        <button class="btn blue" onclick="runStage1()" data-i18n="btn_run_s1">Run Stage 1 Concept</button>
+      </div>
+    </section>
+
+    <!-- Tab 2: Stage 2 Tripo MCP -->
+    <section id="pane-s2" class="pane">
+      <div class="card">
+        <div class="card-title">
+          <span>Tripo Studio MCP (Nexus v2)</span>
+          <span class="cost-pill">~130 cr · ~86s</span>
+        </div>
+        <div class="muted" data-i18n="s2_desc">
+          2-step headless flow via any MCP agent: smart_mesh Nexus v2 (20K tris + 4K texture) → Mixamo biped auto-rig → GLB delivery check.
+        </div>
+        <label><span data-i18n="s2_runner_label">MCP Agent Runner</span>
+          <select id="s2-runner" onchange="toggleCustomInputs()">
+            <option value="auto">Auto-Detect Agent CLI (Claude / Codex / Gemini)</option>
+            <option value="claude">Claude Code CLI (Recommended)</option>
+            <option value="codex" selected>Codex CLI (MCP)</option>
+            <option value="gemini">Gemini CLI (MCP)</option>
+            <option value="manual">Any IDE Agent / Export MCP Brief (Antigravity, Cursor...)</option>
+            <option value="custom">Custom MCP CLI (--runner-cmd)</option>
+          </select>
+        </label>
+        <label id="s2-runner-cmd-wrap" style="display:none;">Custom MCP Command
+          <input id="s2-runner-cmd" type="text" placeholder="e.g. my-mcp-cli --mcp tripo" />
+        </label>
+        <label>Asset Name
+          <input id="s2-name" type="text" value="sample_ranger" />
+        </label>
+        <label>Input 4-View Folder
+          <input id="s2-in" type="text" value="examples/sample-character" />
+        </label>
+        <label>Output Folder
+          <input id="s2-out" type="text" value="workspace/tripo/sample_ranger" />
+        </label>
+        <div class="row">
+          <label>Face Limit
+            <input id="s2-faces" type="number" value="20000" />
+          </label>
+        </div>
+        <label class="check-row"><input id="s2-norig" type="checkbox" /> Skip auto-rig (--no-rig, for static props)</label>
+        <label class="check-row"><input id="s2-yes" type="checkbox" /> <span data-i18n="chk_exec_tripo">Execute (--yes, spends ~130 Tripo credits)</span></label>
+        <div class="row">
+          <button class="btn primary" onclick="runStage2()" data-i18n="btn_run_s2">Run Tripo MCP Pipeline</button>
+          <a class="btn tripo-link" href="https://tripo.pxf.io/YVGP5P?p.invite_code=kcJLBl" target="_blank" rel="noopener noreferrer" title="Open Tripo Studio">
+            <picture>
+              <source media="(prefers-color-scheme: light)" srcset="/files/docs/assets/tripo-logo-light.png" />
+              <img class="tripo-wordmark" src="/files/docs/assets/tripo-logo-dark.png" alt="Tripo Studio" />
+            </picture>
+            <span class="tripo-arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Stage 3 Blender Refine -->
+    <section id="pane-s3" class="pane">
+      <div class="card">
+        <div class="card-title"><span>Blender Refine & GLB Optimizer</span><span class="tag">Local / Free</span></div>
+        <div class="muted" data-i18n="s3_desc">
+          Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.
+        </div>
+        <div id="neo-import-status" class="muted" role="status"></div><label>Input GLB (Stage 2 Output)
+          <input id="s3-in" type="text" value="workspace/tripo/sample_ranger/output/sample_ranger_rig.glb" />
+        </label>
+        <label>Output Game GLB
+          <input id="s3-out" type="text" value="workspace/models/sample_ranger.glb" />
+        </label>
+        <label>Optional Base Character GLB (for &lt;0.5° outfit alignment)
+          <input id="s3-base" type="text" placeholder="leave empty for base character" />
+        </label>
+        <div class="row">
+          <label>Texture px
+            <select id="s3-tex">
+              <option value="2048" selected>2048</option>
+              <option value="1024">1024</option>
+              <option value="4096">4096</option>
+            </select>
+          </label>
+        </div>
+        <label class="check-row"><input id="s3-noktx2" type="checkbox" /> Use WebP instead of KTX2 (--no-ktx2)</label>
+        <label class="check-row"><input id="s3-pbr" type="checkbox" /> Keep PBR normals (--pbr)</label>
+        <button class="btn primary" onclick="runStage3()" data-i18n="btn_run_s3">Run Stage 3 Refine</button>
+      </div>
+      <div class="card">
+        <div class="card-title">FaceForge → SkinTokens</div>
+        <p class="muted">Choose a Blender file with FaceForge poses for the displayed GLB. The baked shape keys pass directly to SkinTokens.</p>
+        <input id="neo-faceforge-file" type="file" accept=".blend" disabled>
+        <button id="neo-faceforge-run" class="btn" disabled>Bake Face &amp; Recalculate Weights</button>
+        <p id="neo-faceforge-status" class="muted" role="status"></p>
+        <progress id="neo-faceforge-progress" aria-label="FaceForge and SkinTokens progress" hidden></progress>
+      </div>
+      <div class="card">
+        <div class="card-title">Skin Weights</div>
+        <button id="neo-skin-run" class="btn" disabled>Recalculate with SkinTokens</button>
+        <p id="neo-skin-status" class="muted" role="status">Checking local SkinTokens setup…</p>
+      </div>
+      <div class="card">
+        <div class="card-title">Face Shapes</div>
+        <p class="muted">Preview morph targets from an imported GLB, including OmniFaceRig results. Meta has not released a runner for custom meshes.</p>
+        <div id="neo-face-targets"></div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Stage 4 Mixamo -->
+    <section id="pane-s4" class="pane">
+      <div class="card">
+        <div class="card-title">AnyMove · Video Motion Capture</div>
+        <p class="muted">Uses the bundled Dragon rig and reader. Import a compatible front-and-side Dragon MP4 or run the supplied example.</p>
+        <div class="row">
+          <button id="neo-anymove-demo" class="btn" disabled>Run Dragon Demo</button>
+          <label class="btn" for="neo-anymove-video">Load Dragon MP4</label>
+          <input id="neo-anymove-video" type="file" accept=".mp4,video/mp4" hidden disabled>
+        </div>
+        <p id="neo-anymove-status" class="muted" role="status">Checking local AnyMove setup…</p>
+        <progress id="neo-anymove-progress" aria-label="AnyMove job progress" hidden></progress>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>1. Export Mixamo-Ready FBX</span><span class="tag">Blender</span></div>
+        <label>Input Character GLB
+          <input id="s4-in" type="text" value="workspace/models/sample_ranger.glb" />
+        </label>
+        <label>Output FBX Path
+          <input id="s4-out" type="text" value="workspace/mixamo/upload/sample_ranger.fbx" />
+        </label>
+        <button class="btn blue" onclick="runStage4Fbx()">Convert GLB → FBX</button>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>2. Rate-Limit-Safe Mixamo Downloader</span><span class="tag">30s Throttle</span></div>
+        <div class="muted" data-i18n="s4_desc">
+          Paste stage4-mixamo/mixamo_page.js into DevTools Console on your logged-in mixamo.com tab to batch-download MotionPacks safely.
+        </div>
+        <button id="copy-mixamo-btn" class="btn" onclick="copyMixamoHelper()">Copy mixamo_page.js to Clipboard</button>
+      </div>
+    </section>
+
+    <!-- Tab 5: Stage 5 Motion Repair -->
+    <section id="pane-s5" class="pane">
+      <div class="card">
+        <div class="card-title"><span>Motion Repair Quick Actions</span><span class="tag">19 CLI Tools</span></div>
+
+        <p id="neo-repair-clip" class="muted">Load an animation to begin.</p>
+        <label>Project Animation
+          <select id="neo-repair-source"><option value="">Select a saved clip</option></select>
+        </label>
+        <p id="neo-repair-status" class="muted" role="status"></p>
+        <label class="check-row"><input id="s5-yes" type="checkbox" /> Save a repaired GLB (unchecked = dry run)</label>
+        <div class="row">
+          <button class="btn blue" onclick="runStage5('motion-in-place')">Strip In-Place</button>
+          <button class="btn" onclick="runStage5('motion-strip-fingers')">Strip Fingers</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title"><span>Drag & Drop 3D Inspection</span></div>
+        <div class="muted" data-i18n="s5_tip">
+          Drag any character .glb onto the 3D viewport on the right, then load an animation library .glb using the "+ Load Anim" button to inspect foot grounding, bone alignment, and wrist angles in real time.
+        </div>
+      </div>
+    </section>
+  <section id="pane-s6" class="pane">
+      <div class="card">
+        <div class="card-title">Action Graph</div>
+        <p class="muted">Inspect the selected clip and export it with the model.</p>
+        <button type="button" class="btn" id="neo-action-load">Load Animation</button>
+      </div>
+    </section></aside>
+
+  <!-- Center Interactive Three.js 3D Viewport -->
+  <main class="viewport-wrap" id="drop-zone">
+    <canvas id="three-canvas"></canvas>
+    <div id="drop-hint" class="drop-hint">Drop .GLB character or animation file to inspect</div>
+
+    <div class="vp-toolbar">
+      <div class="vp-group">
+        <details class="neo-export">
+  <summary class="vp-btn">Export</summary>
+  <div class="neo-export-options">
+    <button type="button" class="vp-btn" data-format="glb" disabled>Export GLB No Animation</button>
+    <button type="button" class="vp-btn" data-format="glb-current" disabled>Export GLB Current Animation</button>
+    <button type="button" class="vp-btn" data-format="zip" disabled>Save ZIP Package</button>
+    <span id="neo-export-status" role="status"></span>
+  </div>
+</details><select id="glb-select" class="vp-select" onchange="loadSelectedGlb()"></select>
+        <label class="vp-btn" style="display:inline-flex;align-items:center;cursor:pointer;">
+          Import GLB
+          <input id="glb-file-input" type="file" accept=".glb" style="display:none;" onchange="handleFileInput(event, false)" />
+        </label>
+        <label class="vp-btn" style="display:inline-flex;align-items:center;cursor:pointer;">
+          + Load Anim
+          <input id="anim-file-input" type="file" accept=".glb,.gltf,.fbx" style="display:none;" onchange="handleFileInput(event, true)" />
+        </label>
+      </div>
+      <div class="vp-group">
+        <button id="btn-shaded" class="vp-btn on" aria-pressed="true" title="Show the model’s surface materials">Shaded</button>
+        <button id="btn-normal-map" class="vp-btn on" aria-pressed="true" title="Apply the model’s normal maps to lighting">Normal Map</button>
+        <button id="btn-wire" class="vp-btn" aria-pressed="false" title="Overlay visible mesh edges on the surface">Wireframe</button>
+        <button id="btn-skel" class="vp-btn" onclick="toggleSkeleton()">Skeleton</button>
+        <button id="btn-sock" class="vp-btn" onclick="toggleSockets()">Sockets</button>
+        <button id="btn-grid" class="vp-btn on" onclick="toggleGrid()">Grid</button>
+        <button id="btn-spin" class="vp-btn" onclick="toggleSpin()">Spin</button>
+        <button class="vp-btn" onclick="resetCamera()">Reset</button>
+        <label class="vp-light" title="Adjust lighting & exposure (double-click to reset)" ondblclick="updateLight(0.9)">
+          <span>☀</span>
+          <input id="light-slider" type="range" min="0.35" max="1.6" step="0.05" value="0.9" oninput="updateLight(this.value)" />
+          <span id="light-val">0.90</span>
+        </label>
+      </div>
+    </div>
+
+    <div id="neo-normal-status" class="neo-viewport-info" role="status" hidden>No normal map in this model</div><div class="vp-telemetry">
+      <div><div class="stat-k">Model</div><div id="st-name" class="stat-v">—</div></div>
+      <div><div class="stat-k">Triangles</div><div id="st-tris" class="stat-v">0</div></div>
+      <div><div class="stat-k">Mixamo Bones</div><div id="st-bones" class="stat-v">0</div></div>
+      <div><div class="stat-k">Sockets</div><div id="st-socks" class="stat-v">0</div></div>
+      <div><div class="stat-k">Height</div><div id="st-height" class="stat-v">—</div></div>
+    </div>
+
+    <div id="anim-bar" class="vp-anim-bar"><input id="neo-timeline" type="range" min="0" max="1" step="0.001" value="0" aria-label="Animation position">
+      <select id="clip-select" class="vp-select" style="max-width:180px;" onchange="playSelectedClip()"></select>
+      <button id="btn-play" class="vp-btn on" onclick="togglePlay()">Pause</button>
+      <button id="btn-stop-anim" class="vp-btn" onclick="stopAnimation()" data-i18n="btn_anim_stop" title="Stop animation and reset to A-Pose">Stop</button>
+      <select id="speed-select" class="vp-select" style="width:68px;" onchange="updateSpeed()">
+        <option value="0.25">0.25×</option>
+        <option value="0.5">0.5×</option>
+        <option value="1" selected>1.0×</option>
+        <option value="1.26">1.26×</option>
+        <option value="1.5">1.5×</option>
+      </select>
+    </div>
+  </main>
+
+  <!-- Bottom Live Streaming Console -->
+  <section id="neo-action-graph" class="neo-action-graph" aria-label="Animation graph" hidden>
+      <div class="neo-action-toolbar">
+        <button id="neo-action-play" class="vp-btn" type="button" disabled>Play</button>
+        <button id="neo-action-stop" class="vp-btn" type="button" disabled>Stop</button>
+        <select id="neo-action-track" class="vp-select" aria-label="Animation track" disabled></select>
+        <span id="neo-action-clip" role="status">Load an animation to begin.</span>
+        <span id="neo-action-time"></span>
+      </div>
+      <div class="neo-action-plot">
+        <canvas id="neo-action-curve" aria-label="Keyframe values by time"></canvas>
+        <span id="neo-action-playhead" aria-hidden="true" hidden></span>
+      </div>
+      <input id="neo-action-scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Scrub animation" disabled>
+    </section><section class="console">
+    <div id="console-resizer" class="console-resizer" title="Drag to resize console (double-click to expand/restore)"></div>
+    <div class="console-head"><div class="neo-dock-tabs" aria-label="Bottom panel"><button type="button" class="pill-btn" data-dock="jobs">Log</button></div>
+      <span id="console-cmd" class="console-cmd">Ready — click "Run Zero-Cost Demo" or drag a .glb into the 3D viewport</span>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span id="console-status" class="tag">IDLE</span>
+        <button id="btn-stop" class="pill-btn" style="display:none;padding:2px 8px;" onclick="stopJob()">Stop</button>
+        <button id="btn-console-expand" class="pill-btn" style="padding:2px 8px;" onclick="toggleConsoleHeight()" title="Expand / Restore console height">↑ Expand</button>
+        <button class="pill-btn" style="padding:2px 8px;" onclick="clearConsole()">Clear</button>
+      </div>
+    </div>
+    <pre id="console-body" class="console-body" hidden></pre><section class="neo-chat" id="neo-chat" aria-label="Chat" hidden>
+  <div class="neo-chat-log" id="neo-chat-log" role="log" aria-live="polite"></div>
+  <form><button class="btn" type="button" data-reference-picker aria-label="Attach Reference Image" title="Attach Reference Image">+</button>
+  <input id="neo-reference-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+  <textarea rows="2" maxlength="4000" aria-label="Chat message" placeholder="Ask about the model or workflow"></textarea>
+  <span role="status"></span><button class="btn primary" type="submit">Send</button></form>
+</section>
+  </section>
+</div>
+
+
+  <script type="module" src="/neo/renderer/entry.mjs"></script>
+</body>
+</html>

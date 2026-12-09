@@ -186,7 +186,7 @@ async function start() {
   });
   window.on('ready-to-show', () => window.show());
   window.webContents.on('did-fail-load', (_event, code, message) => record(`Renderer load: ${code} ${message}`));
-  await window.loadURL(origin);
+  await window.loadURL(origin + '/neo/renderer/');
   record(`Studio loaded at ${origin}; GPU features ${JSON.stringify(app.getGPUFeatureStatus())}`);
 }
 

@@ -87,7 +87,7 @@ def main() -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     def bcmd(script: str, extra: list[str]) -> list[str]:
-        return [blender, "-b", "--factory-startup", "-P", str(BLENDER_DIR / script), "--", *extra]
+        return [blender, "-b", "--factory-startup", "--python-exit-code", "1", "-P", str(BLENDER_DIR / script), "--", *extra]
 
     if not args.skip_check:
         run([sys.executable, str(CHECK_GLB), "--max-tris", str(args.max_raw_tris), str(src)], "1/9 check_glb")
