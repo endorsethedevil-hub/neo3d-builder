@@ -113,10 +113,17 @@ async function desktopRoute(req,res,url,{jobs,startJob}) {
     if (req.method === 'GET') return sendJson(res,200,localDependencyStatus());
     if (req.method === 'POST') {
       if (closing) return sendJson(res,503,{error:'N30BUILD3R is shutting down.'});
-      installLocalDependencies();
+      const target = url.searchParams.get('tool');
+      if (target !== null && !['python3','blender'].includes(target)) return sendJson(res,400,{error:'Unknown local tool.'});
+      installLocalDependencies(target);
       return sendJson(res,202,localDependencyStatus());
     }
     return sendJson(res,405,{error:'Method not allowed.'});
+  }
+  if (pathname === '/api/neo-codex-login' && req.method === 'POST') {
+    if (closing || !process.connected) return sendJson(res,503,{error:'The desktop window is unavailable.'});
+    process.send({type:'open-codex-login'});
+    return sendJson(res,202,{started:true});
   }
   if (pathname === '/api/neo-anymove') {
     try {

@@ -825,10 +825,10 @@ const dependencyStatus = document.getElementById('neo-dependency-status');
 const dependencyTools = document.getElementById('neo-dependency-tools');
 const dependencyProgress = document.getElementById('neo-dependency-progress');
 
-async function updateLocalDependencies(install = false) {
+async function updateLocalDependencies(install = false, tool, refreshDoctor = false) {
   dependencyInstall.disabled = true;
   try {
-    const response = await fetch('/api/neo-local-dependencies',{method:install ? 'POST' : 'GET'});
+    const response = await fetch('/api/neo-local-dependencies' + (tool ? '?tool=' + encodeURIComponent(tool) : ''),{method:install ? 'POST' : 'GET'});
     const state = await response.json();
     if (!response.ok) throw new Error(state.error);
     dependencyTools.replaceChildren(...state.tools.map(({name,ready})=>{
@@ -844,12 +844,17 @@ async function updateLocalDependencies(install = false) {
     dependencyProgress.hidden = !state.running;
     if (state.percent === undefined) dependencyProgress.removeAttribute('value');
     else dependencyProgress.value = state.percent;
-    if (state.running) setTimeout(updateLocalDependencies,1200);
+    if (state.running) setTimeout(()=>updateLocalDependencies(false,undefined,refreshDoctor),1200);
+    else if (refreshDoctor) await window.loadDoctor();
   } catch(error) {
     dependencyProgress.hidden = true;
     dependencyStatus.textContent = error.message;
     dependencyInstall.disabled = false;
   }
 }
+window.neoInstallLocalTool = tool => {
+  dependencyStatus.scrollIntoView({block:'nearest'});
+  return updateLocalDependencies(true,tool,true);
+};
 dependencyInstall.addEventListener('click',()=>updateLocalDependencies(true));
 void updateLocalDependencies();

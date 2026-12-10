@@ -535,26 +535,38 @@ function renderDoctor() {
         : res.missingCoreCount > 0
           ? `${res.missingCoreCount} core tool${res.missingCoreCount > 1 ? 's' : ''} missing`
           : `${res.missingCount} recommended preset${res.missingCount > 1 ? 's' : ''} optional`;
-    autoBtn.style.display = res.autoFixableCount > 0 ? 'inline-flex' : 'none';
+    const localMissing = res.checks.filter(c => !c.ok && ['python3','blender'].includes(c.id));
+    autoBtn.style.display = localMissing.length || res.autoFixableCount > 0 ? 'inline-flex' : 'none';
+    autoBtn.onclick = localMissing.length
+      ? () => window.neoInstallLocalTool(localMissing.length === 1 ? localMissing[0].id : undefined)
+      : () => window.runAction('setup', {yes:true});
   } else {
     setupBar.classList.remove('show');
   }
 
   const renderItem = (c) => {
-    let actions = '';
-    if (!c.ok && c.install) {
-      const parts = [];
-      if (c.install.auto) {
-        parts.push(`<button class="mini-btn install" onclick="runAction('setup', { yes: true, only: '${c.id}' })">${I18N[lang].btn_item_install}</button>`);
-      }
-      if (c.install.display) {
-        parts.push(`<button class="mini-btn" data-cmd="${escHtml(c.install.display)}" onclick="copyInstallCmd(this, this.dataset.cmd)">${I18N[lang].btn_item_copy}</button>`);
-      }
-      if (c.install.url) {
-        parts.push(`<a class="mini-btn" href="${escHtml(c.install.url)}" target="_blank" rel="noopener noreferrer">${I18N[lang].btn_item_site}</a>`);
-      }
-      if (parts.length > 0) actions = `<div class="doc-actions">${parts.join('')}</div>`;
+    const parts = [];
+    const installLabel = I18N[lang].btn_item_install;
+    if (c.id === 'python3' || c.id === 'blender') {
+      parts.push(`<button class="mini-btn install" onclick="neoInstallLocalTool('${c.id}')">${installLabel}</button>`);
+    } else if (c.id === 'node' || c.id === 'basisu') {
+      const url = c.id === 'node' ? 'https://nodejs.org/en/download' : 'https://github.com/BinomialLLC/basis_universal/releases';
+      parts.push(`<a class="mini-btn install" href="${url}" target="_blank" rel="noopener noreferrer">${installLabel}</a>`);
+    } else if (c.id === 'codex_login') {
+      const hasCodex = res.checks.some(check => check.id === 'codex' && check.ok);
+      parts.push(hasCodex
+        ? `<button class="mini-btn install" onclick="neoCodexLogin()">${lang === 'zh' ? '登录' : 'Sign in'}</button>`
+        : `<button class="mini-btn install" onclick="runAction('setup', { yes: true, only: 'codex' })">${installLabel}</button>`);
+    } else if (!c.ok && c.install?.auto) {
+      parts.push(`<button class="mini-btn install" onclick="runAction('setup', { yes: true, only: '${c.id}' })">${installLabel}</button>`);
     }
+    if (!c.ok && c.install?.display) {
+      parts.push(`<button class="mini-btn" data-cmd="${escHtml(c.install.display)}" onclick="copyInstallCmd(this, this.dataset.cmd)">${I18N[lang].btn_item_copy}</button>`);
+    }
+    if (!c.ok && c.install?.url && !['node','basisu'].includes(c.id)) {
+      parts.push(`<a class="mini-btn" href="${escHtml(c.install.url)}" target="_blank" rel="noopener noreferrer">${I18N[lang].btn_item_site}</a>`);
+    }
+    const actions = parts.length ? `<div class="doc-actions">${parts.join('')}</div>` : '';
     const dotCls = c.ok ? 'ok' : c.group === 'core' && !c.optional ? 'miss' : 'opt';
     return `
       <div class="doc-item">
@@ -578,6 +590,12 @@ function renderDoctor() {
     ${agentItems.map(renderItem).join('')}
   `;
 }
+
+window.neoCodexLogin = async () => {
+  const response = await fetch('/api/neo-codex-login',{method:'POST'});
+  if (!response.ok) document.getElementById('doctor-setup-msg').textContent = (await response.json()).error;
+  else window.addEventListener('focus',()=>window.loadDoctor(),{once:true});
+};
 
 window.loadDoctor = async () => {
   const pill = document.getElementById('doctor-pill');

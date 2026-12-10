@@ -131,6 +131,17 @@ async function start() {
   if (closing) return;
   const origin = `http://127.0.0.1:${port}`;
   child.on('message', async message => {
+    if (message?.type === 'open-codex-login') {
+      if (!find('codex.cmd') && !find('codex.exe')) {
+        dialog.showErrorBox(title,'Install Codex CLI before signing in.');
+        return;
+      }
+      const command = path.join(process.env.SystemRoot,'System32','cmd.exe');
+      const terminal = spawn(command,['/d','/k','codex login'],{cwd:root,detached:true,stdio:'ignore',windowsHide:false});
+      terminal.once('error',error => dialog.showErrorBox(title,error.message));
+      terminal.unref();
+      return;
+    }
     if (message?.type !== 'pick-project-folder' || !window || window.isDestroyed()) return;
     const reply = {type:'project-folder-result',id:message.id};
     try {

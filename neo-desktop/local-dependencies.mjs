@@ -61,11 +61,13 @@ async function installArchive(spec) {
   await rm(archive,{force:true});
 }
 
-async function install() {
+async function install(target) {
   if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('Local setup requires Windows x64.');
   await mkdir(runtime,{recursive:true});
-  for (const spec of tools) await installArchive(spec);
-  if (!pythonReady()) {
+  for (const spec of tools) {
+    if (!target || (target === 'blender' && spec.binary === blender)) await installArchive(spec);
+  }
+  if ((!target || target === 'python3') && !pythonReady()) {
     status.message = 'Installing Python 3.11 and pipeline packages';
     const uv = await findUv(runtime,{managed:true});
     const env = {...process.env,UV_CACHE_DIR:join(runtime,'package-cache'),
@@ -80,11 +82,11 @@ async function install() {
   activate();
 }
 
-export function installLocalDependencies() {
+export function installLocalDependencies(target) {
   if (job) return;
   status = {running:true,message:'Preparing local dependencies'};
-  job = install().then(
-    ()=>{ status = {running:false,message:'Local dependencies are ready.'}; },
+  job = install(target).then(
+    ()=>{ status = {running:false,message:target ? 'The selected local tool is ready.' : 'Local dependencies are ready.'}; },
     error=>{ status = {running:false,error:true,message:error.message}; }
   ).finally(()=>{job=undefined;});
 }
