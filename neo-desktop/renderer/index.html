@@ -74,16 +74,7 @@
 </section>
     <section id="pane-doctor" class="pane active">
       <div class="card">
-        <div class="card-title">
-          <span data-i18n="quick_demo_title">Zero-Cost Quick Verification</span>
-          <span class="tag">$0 / 0 cr</span>
-        </div>
-        <div class="muted" data-i18n="quick_demo_desc">
-          Runs a full dry-run across Stage 1 (Codex) & Stage 2 (Tripo MCP) using the bundled sample character without spending any credits.
-        </div>
         <div class="row">
-          <button class="btn primary" onclick="loadDemo3D()" data-i18n="btn_view_3d">View 3D Demo</button>
-          <button class="btn" onclick="runAction('demo', {})" data-i18n="btn_run_demo">Run Zero-Cost Demo</button>
           <button class="btn" onclick="loadDoctor()" data-i18n="btn_recheck">Recheck Env</button>
         </div>
       </div>
@@ -155,7 +146,7 @@
           <input id="s1-out" type="text" value="workspace/concepts/hero_01/front.png" />
         </label>
         <label>Reference Image (optional)
-          <input id="s1-ref" type="text" placeholder="e.g. examples/sample-character/front.png" />
+          <input id="s1-ref" type="text" placeholder="e.g. manual/views/front.png" />
         </label>
         <label class="check-row"><input id="s1-yes" type="checkbox" /> <span data-i18n="chk_exec_codex">Execute (--yes; unchecked = dry-run, manual exports prompt)</span></label>
         <button class="btn blue" onclick="runStage1()" data-i18n="btn_run_s1">Run Stage 1 Concept</button>
@@ -186,13 +177,13 @@
           <input id="s2-runner-cmd" type="text" placeholder="e.g. my-mcp-cli --mcp tripo" />
         </label>
         <label>Asset Name
-          <input id="s2-name" type="text" value="sample_ranger" />
+          <input id="s2-name" type="text" value="character" />
         </label>
         <label>Input 4-View Folder
-          <input id="s2-in" type="text" value="examples/sample-character" />
+          <input id="s2-in" type="text" value="manual/views" />
         </label>
         <label>Output Folder
-          <input id="s2-out" type="text" value="workspace/tripo/sample_ranger" />
+          <input id="s2-out" type="text" value="workspace/tripo/character" />
         </label>
         <div class="row">
           <label>Face Limit
@@ -222,10 +213,10 @@
           Runs face_rig → refine_body → torso_weights → process (meshopt/KTX2) → align_feet → [align_bones + sockets] → add_root.
         </div>
         <div id="neo-import-status" class="muted" role="status"></div><label>Input GLB (Stage 2 Output)
-          <input id="s3-in" type="text" value="workspace/tripo/sample_ranger/output/sample_ranger_rig.glb" />
+          <input id="s3-in" type="text" value="workspace/tripo/character/output/character_rig.glb" />
         </label>
         <label>Output Game GLB
-          <input id="s3-out" type="text" value="workspace/models/sample_ranger.glb" />
+          <input id="s3-out" type="text" value="workspace/models/character.glb" />
         </label>
         <label>Optional Base Character GLB (for &lt;0.5° outfit alignment)
           <input id="s3-base" type="text" placeholder="leave empty for base character" />
@@ -239,7 +230,7 @@
             </select>
           </label>
         </div>
-        <label class="check-row"><input id="s3-noktx2" type="checkbox" /> Use WebP instead of KTX2 (--no-ktx2)</label>
+        <label class="check-row"><input id="s3-noktx2" type="checkbox" checked /> Use WebP instead of KTX2 (--no-ktx2)</label>
         <label class="check-row"><input id="s3-pbr" type="checkbox" /> Keep PBR normals (--pbr)</label>
         <button class="btn primary" onclick="runStage3()" data-i18n="btn_run_s3">Run Stage 3 Refine</button>
       </div>
@@ -279,10 +270,10 @@
       <div class="card">
         <div class="card-title"><span>1. Export Mixamo-Ready FBX</span><span class="tag">Blender</span></div>
         <label>Input Character GLB
-          <input id="s4-in" type="text" value="workspace/models/sample_ranger.glb" />
+          <input id="s4-in" type="text" value="workspace/models/character.glb" />
         </label>
         <label>Output FBX Path
-          <input id="s4-out" type="text" value="workspace/mixamo/upload/sample_ranger.fbx" />
+          <input id="s4-out" type="text" value="workspace/mixamo/upload/character.fbx" />
         </label>
         <button class="btn blue" onclick="runStage4Fbx()">Convert GLB → FBX</button>
       </div>
@@ -407,7 +398,7 @@
     </section><section class="console">
     <div id="console-resizer" class="console-resizer" title="Drag to resize console (double-click to expand/restore)"></div>
     <div class="console-head"><div class="neo-dock-tabs" aria-label="Bottom panel"><button type="button" class="pill-btn" data-dock="jobs">Log</button></div>
-      <span id="console-cmd" class="console-cmd">Ready — click "Run Zero-Cost Demo" or drag a .glb into the 3D viewport</span>
+      <span id="console-cmd" class="console-cmd">Ready — import a GLB or drag it into the 3D viewport</span>
       <div style="display:flex;align-items:center;gap:6px;">
         <span id="console-status" class="tag">IDLE</span>
         <button id="btn-stop" class="pill-btn" style="display:none;padding:2px 8px;" onclick="stopJob()">Stop</button>

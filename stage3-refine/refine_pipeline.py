@@ -27,8 +27,10 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
 from pathlib import Path
@@ -93,6 +95,15 @@ def main() -> None:
         run([sys.executable, str(CHECK_GLB), "--max-tris", str(args.max_raw_tris), str(src)], "1/9 check_glb")
 
     cur = src
+    with src.open("rb") as glb:
+        magic, version, _, json_size, chunk_type = struct.unpack("<4sIIII", glb.read(20))
+        if (magic, version, chunk_type) != (b"glTF", 2, 0x4E4F534A):
+            raise SystemExit("Expected a GLB 2.0 input.")
+        extensions = json.loads(glb.read(json_size)).get("extensionsUsed", [])
+    if set(extensions) & {"KHR_texture_basisu", "EXT_meshopt_compression", "KHR_mesh_quantization"}:
+        cur = work / "00_blender_input.glb"
+        run(["node", str(REPO / "stage4-mixamo" / "decode_glb.mjs"), str(src), str(cur), "--keep-textures"],
+            "prepare Blender input")
     if args.grain:
         grained = work / "00_grained.glb"
         run(bcmd("texture_grain.py", ["--in", str(cur), "--out", str(grained)]), "opt texture_grain")

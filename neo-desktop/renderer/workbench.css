@@ -31,6 +31,8 @@
 .viewport-wrap { grid-area: 2 / 1 / 3 / 2; background:#1b1e21; }
 .vp-toolbar { inset: 0 0 auto; padding: 5px 8px; background:#2b3034; border-bottom:1px solid var(--border); gap:5px; flex-wrap:wrap; }
 .vp-group { border:0; border-radius:0; padding:0; background:none; box-shadow:none; backdrop-filter:none; gap:3px; }
+.vp-toolbar .vp-btn, .vp-toolbar .neo-export { flex: 0 0 auto; white-space: nowrap; }
+.vp-toolbar .vp-select { min-width: 0; }
 .vp-telemetry { left:0; right:0; bottom:0; border:0; border-radius:0; border-top:1px solid var(--border); background:#292d31; padding:5px 9px; gap:12px; }
 .vp-telemetry > div:first-child { min-width:0; max-width:55%; }
 #st-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
