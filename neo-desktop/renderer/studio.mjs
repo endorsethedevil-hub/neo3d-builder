@@ -608,7 +608,9 @@ async function loadAssets() {
   pSel.replaceChildren(...assetCache.prompts.map(prompt => new Option(prompt,prompt)));
 
   const gSel = document.getElementById('glb-select');
-  gSel.replaceChildren(...assetCache.glbs.map(model => new Option(`${model.name} (${(model.bytes / 1024).toFixed(0)} KB)`,model.url)));
+  const displayed = window.neoModel?.url;
+  gSel.replaceChildren(new Option('Select a model', ''), ...assetCache.glbs.map(model => new Option(`${model.name} (${(model.bytes / 1024).toFixed(0)} KB)`,model.url)));
+  if (displayed && assetCache.glbs.some(model => model.url === displayed)) gSel.value = displayed;
   if (assetCache.glbs.length > 0 && !activeRoot) {
     const preferences = await fetch('/api/neo-viewer').then(response => response.ok ? response.json() : {});
     const startupModel = assetCache.glbs.find(asset => asset.name === preferences.startupModel);
@@ -620,8 +622,6 @@ async function loadAssets() {
         camera.position.copy(controls.target).add(new THREE.Vector3(distance, distance * 0.06, 0));
         controls.update();
       }
-    } else {
-      await window.loadDemo3D();
     }
   }
 }

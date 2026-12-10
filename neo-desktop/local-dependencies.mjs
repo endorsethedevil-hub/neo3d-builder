@@ -6,7 +6,7 @@ import {promisify} from 'node:util';
 import {downloadPinnedFile,findUv} from './skintokens-setup.mjs';
 import paths from './local-runtime.cjs';
 
-const {runtime,blender,git,python,activate} = paths;
+const {runtime,blender,git,python,bundledPythonReady,activate} = paths;
 const run = promisify(execFile);
 const tools = [
   {name:'Portable Git',binary:git,folder:resolve(dirname(git),'..'),
@@ -19,7 +19,7 @@ const tools = [
 let status = {running:false,message:''};
 let job;
 const pythonReceipt = join(runtime,'pipeline-python','neo-ready');
-const pythonReady = () => existsSync(python) && existsSync(pythonReceipt);
+const pythonReady = () => bundledPythonReady || (existsSync(python) && existsSync(pythonReceipt));
 
 export const localDependencyStatus = () => ({...status, tools:[
   ...tools.map(({name,binary})=>({name,ready:existsSync(binary)})),

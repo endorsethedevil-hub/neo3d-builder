@@ -4,7 +4,10 @@ const {delimiter, dirname, join, resolve} = require('node:path');
 const runtime = resolve(__dirname,'../../runtime');
 const blender = join(runtime,'blender-5.2.5','blender.exe');
 const git = join(runtime,'mingit-2.56.1.2','cmd','git.exe');
-const python = join(runtime,'pipeline-python','Scripts','python.exe');
+const managedPython = join(runtime,'pipeline-python','Scripts','python.exe');
+const bundledPython = join(runtime,'python-embedded','python.exe');
+const bundledPythonReady = existsSync(bundledPython) && existsSync(join(dirname(bundledPython),'neo-ready'));
+const python = bundledPythonReady ? bundledPython : managedPython;
 
 function activate() {
   const local = [git,python,blender].filter(file=>existsSync(file)).map(file=>dirname(file));
@@ -16,4 +19,4 @@ function activate() {
   if (existsSync(python)) process.env.CHARPIPE_PYTHON = python;
 }
 
-module.exports = {runtime,blender,git,python,activate};
+module.exports = {runtime,blender,git,python,bundledPythonReady,activate};
