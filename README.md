@@ -1,6 +1,10 @@
-## N30BUILD3R (NeoBuilder) for Windows
+# Neo Builder Tripo
 
-[Open the desktop installation guide](neo-desktop/README.md).
+This Windows edition starts with a reference image. It generates concept views, creates and rigs the character through Tripo Studio, and refines the result locally in Blender.
+
+- [Desktop installation and workflow](neo-desktop/README.md)
+- [RC1 source release](https://github.com/endorsethedevil-hub/neo3d-builder/releases/tag/v1.1.0-rc.1)
+- [Neo Builder Hi-Resolution](https://github.com/endorsethedevil-hub/neo3d-builder-v2) for importing existing GLBs and preparing them for animation.
 
 <div align="center">
 
