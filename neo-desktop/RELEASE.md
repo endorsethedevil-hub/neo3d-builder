@@ -1,4 +1,4 @@
-# Neo Builder 1.1 RC source release
+# Neo Builder Tripo 1.1 RC2 source release
 
 The release archives contain the program source and lockfiles. The Windows runtime, Electron, Node.js, npm, Python, Blender, MinGit, model weights, project data, demo character, and the sample Mixamo skeleton are provisioned separately.
 
@@ -7,7 +7,7 @@ The release archives contain the program source and lockfiles. The Windows runti
 Clone the release tag into a directory named `pipeline` inside a dedicated installation folder. With Node.js 24 and npm available, run the desktop installer from the parent folder.
 
 ```powershell
-git clone --branch v1.1.0-rc.1 https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
+git clone --branch v1.1.0-rc.2 https://github.com/endorsethedevil-hub/neo3d-builder.git pipeline
 & .\pipeline\neo-desktop\install.ps1
 ```
 
